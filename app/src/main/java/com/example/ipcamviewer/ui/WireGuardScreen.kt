@@ -151,27 +151,12 @@ fun WireGuardScreen(
                 Text(text = it, style = MaterialTheme.typography.bodyMedium)
             }
 
-            Text(
-                text = "Как это работает",
-                style = MaterialTheme.typography.titleSmall
-            )
-            Text(
-                text = "Ключи НЕ генерируются в этом приложении.\n" +
-                    "Обычно администратор VPN (роутер, VPS, Amnezia, wg-easy и т.п.) " +
-                    "создаёт пир и выдаёт готовый файл .conf.\n" +
-                    "В файле уже есть ваш PrivateKey, Address и настройки [Peer] " +
-                    "(PublicKey сервера, Endpoint). Просто импортируйте .conf или вставьте текст.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 OutlinedButton(
                     onClick = {
-                        // text/* and application/octet-stream help pick .conf from Downloads
                         openConfLauncher.launch(
                             arrayOf(
                                 "text/*",
@@ -185,7 +170,7 @@ fun WireGuardScreen(
                 ) {
                     Icon(Icons.Default.FolderOpen, contentDescription = null)
                     Spacer(Modifier.padding(4.dp))
-                    Text("Файл .conf")
+                    Text("Файл")
                 }
                 OutlinedButton(
                     onClick = {
@@ -269,13 +254,6 @@ fun WireGuardScreen(
                 }
             }
 
-            Text(
-                text = "При первом подключении Android запросит разрешение VPN — это нормально.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            // Extra space so last buttons stay above keyboard / gesture bar
             Spacer(Modifier.padding(24.dp))
         }
     }
