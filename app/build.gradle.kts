@@ -78,7 +78,8 @@ dependencies {
 
     implementation("org.videolan.android:libvlc-all:3.7.7")
 
-    implementation("com.seanproctor:onvifcamera:2.2.1")
+    // ONVIF 3.x — OnvifDiscoveryManager + requestDevice(url, user, pass)
+    implementation("com.seanproctor:onvifcamera:3.0.0-alpha02")
 
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 

@@ -31,6 +31,7 @@ class OnvifHelper(private val context: Context) {
             multicastLock.acquire()
 
             try {
+                // Android: pass Context for multicast lock inside the library
                 val discovery = OnvifDiscoveryManager(context)
                 val found = linkedMapOf<String, DiscoveredCamera>()
 
@@ -40,8 +41,7 @@ class OnvifHelper(private val context: Context) {
                         .collect { devices ->
                             for (device in devices) {
                                 val primary = try {
-                                    val addrs = device.addresses
-                                    addrs?.firstOrNull()?.toString()
+                                    device.addresses.firstOrNull()?.toString()
                                 } catch (_: Throwable) {
                                     null
                                 } ?: continue
@@ -94,59 +94,43 @@ class OnvifHelper(private val context: Context) {
                 .removePrefix("http://")
                 .removePrefix("https://")
                 .substringBefore("/")
-                .substringBefore(":")
 
-            val device = if (username.isBlank()) {
-                OnvifDevice.requestDevice(hostOnly)
-            } else {
-                OnvifDevice.requestDevice(hostOnly, username, password)
+            val endpoint = when {
+                hostOrUrl.startsWith("http") -> hostOrUrl
+                else -> "http://$hostOnly/onvif/device_service"
             }
 
-            val profiles = device.getProfiles()
-            if (profiles.isEmpty()) return@withContext null
-            val profile = profiles.first()
-
-            val uri: String? = try {
-                val methods = device.javaClass.methods.filter { it.name == "getStreamURI" }
-                var result: String? = null
-                for (m in methods) {
-                    try {
-                        result = when (m.parameterCount) {
-                            1 -> m.invoke(device, profile) as? String
-                            2 -> m.invoke(device, profile, true) as? String
-                            else -> null
-                        }
-                        if (!result.isNullOrBlank()) break
-                    } catch (_: Throwable) {
-                    }
-                }
-                result
-            } catch (_: Throwable) {
-                null
-            }
-
-            if (uri.isNullOrBlank()) return@withContext null
-
-            val token = try {
-                val getToken = profile.javaClass.methods
-                    .firstOrNull { it.name == "getToken" && it.parameterCount == 0 }
-                (getToken?.invoke(profile) as? String)?.takeIf { it.isNotBlank() } ?: "Profile_1"
-            } catch (_: Exception) {
-                "Profile_1"
-            }
+            // 3.x API: URL + username + password (use empty strings if none)
+            val device = OnvifDevice.requestDevice(
+                endpoint,
+                username.ifBlank { "" },
+                password.ifBlank { "" }
+            )
 
             try {
-                device.javaClass.methods
-                    .firstOrNull { it.name == "close" && it.parameterCount == 0 }
-                    ?.invoke(device)
-            } catch (_: Exception) {
-            }
+                val profiles = device.getProfiles()
+                val profile = profiles.firstOrNull { it.encoding != null }
+                    ?: profiles.firstOrNull()
+                    ?: return@withContext null
 
-            StreamInfo(
-                rtspUri = uri,
-                profileToken = token,
-                serviceUrl = "http://$hostOnly/onvif/device_service"
-            )
+                val uri = device.getStreamURI(profile)
+                val token = try {
+                    profile.token
+                } catch (_: Exception) {
+                    "Profile_1"
+                }
+
+                StreamInfo(
+                    rtspUri = uri,
+                    profileToken = token.ifBlank { "Profile_1" },
+                    serviceUrl = endpoint
+                )
+            } finally {
+                try {
+                    device.close()
+                } catch (_: Exception) {
+                }
+            }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to get stream info from $hostOrUrl", e)
             null
