@@ -21,16 +21,11 @@ enum class WgState {
     ERROR
 }
 
-/**
- * Встроенный WireGuard через официальную библиотеку tunnel.
- * Пользователь вставляет .conf — туннель поднимается без отдельного VPN-приложения.
- */
 class WireGuardManager(private val context: Context) {
 
     private val TAG = "WireGuardManager"
     private val backend by lazy { GoBackend(context.applicationContext) }
     private var activeTunnel: Tunnel? = null
-    private var lastConfigText: String = ""
 
     private val _state = MutableStateFlow(WgState.DISCONNECTED)
     val state: StateFlow<WgState> = _state.asStateFlow()
@@ -45,14 +40,12 @@ class WireGuardManager(private val context: Context) {
         _configText.value = text
     }
 
-    /** Intent для системного диалога «Разрешить VPN». null = уже разрешено. */
     fun prepareVpnIntent(): Intent? = VpnService.prepare(context)
 
     suspend fun connect(configText: String): Boolean = withContext(Dispatchers.IO) {
         try {
             _state.value = WgState.CONNECTING
-            _statusMessage.value = "Подключение…"
-            lastConfigText = configText
+            _statusMessage.value = "Connecting..."
 
             val config = Config.parse(ByteArrayInputStream(configText.toByteArray(Charsets.UTF_8)))
             val tunnel = object : Tunnel {
@@ -62,25 +55,25 @@ class WireGuardManager(private val context: Context) {
                     when (newState) {
                         Tunnel.State.UP -> {
                             _state.value = WgState.CONNECTED
-                            _statusMessage.value = "Подключено"
+                            _statusMessage.value = "Connected"
                         }
                         Tunnel.State.DOWN -> {
                             _state.value = WgState.DISCONNECTED
-                            _statusMessage.value = "Отключено"
+                            _statusMessage.value = "Disconnected"
                         }
-                        else -> {}
+                        else -> { }
                     }
                 }
             }
             activeTunnel = tunnel
             backend.setState(tunnel, Tunnel.State.UP, config)
             _state.value = WgState.CONNECTED
-            _statusMessage.value = "Подключено"
+            _statusMessage.value = "Connected"
             true
         } catch (e: Exception) {
             Log.e(TAG, "Connect failed", e)
             _state.value = WgState.ERROR
-            _statusMessage.value = e.message ?: "Ошибка подключения"
+            _statusMessage.value = e.message ?: "Connection error"
             false
         }
     }
@@ -92,7 +85,7 @@ class WireGuardManager(private val context: Context) {
             }
             activeTunnel = null
             _state.value = WgState.DISCONNECTED
-            _statusMessage.value = "Отключено"
+            _statusMessage.value = "Disconnected"
         } catch (e: Exception) {
             Log.e(TAG, "Disconnect failed", e)
             _statusMessage.value = e.message

@@ -9,7 +9,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.time.Duration.Companion.seconds
 
 data class DiscoveredCamera(
     val host: String,
@@ -23,62 +22,59 @@ class OnvifHelper(private val context: Context) {
 
     private val TAG = "OnvifHelper"
 
-    /**
-     * Discover ONVIF cameras on the local network.
-     * Requires CHANGE_WIFI_MULTICAST_STATE permission.
-     * OnvifDiscoveryManager(context) acquires MulticastLock internally on Android.
-     */
-    suspend fun discoverCameras(timeoutMs: Long = 8000): List<DiscoveredCamera> = withContext(Dispatchers.IO) {
-        // Extra MulticastLock for reliability on some devices
-        val wifiManager = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-        val multicastLock = wifiManager.createMulticastLock("onvif_discovery")
-        multicastLock.setReferenceCounted(true)
-        multicastLock.acquire()
+    suspend fun discoverCameras(timeoutMs: Long = 8000): List<DiscoveredCamera> =
+        withContext(Dispatchers.IO) {
+            val wifiManager =
+                context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+            val multicastLock = wifiManager.createMulticastLock("onvif_discovery")
+            multicastLock.setReferenceCounted(true)
+            multicastLock.acquire()
 
-        try {
-            val discovery = OnvifDiscoveryManager(context)
-            val found = mutableMapOf<String, DiscoveredCamera>()
+            try {
+                val discovery = OnvifDiscoveryManager(context)
+                val found = linkedMapOf<String, DiscoveredCamera>()
 
-            withTimeoutOrNull(timeoutMs) {
-                discovery.discoverDevices()
-                    .catch { e ->
-                        Log.e(TAG, "Discovery error", e)
-                    }
-                    .collect { devices ->
-                        devices.forEach { device ->
-                            // Prefer the address the reply came from
-                            val addresses = device.addresses
-                            val primary = addresses?.firstOrNull()?.toString()
-                                ?: device.hostName
-                                ?: return@forEach
+                withTimeoutOrNull(timeoutMs) {
+                    discovery.discoverDevices()
+                        .catch { e -> Log.e(TAG, "Discovery error", e) }
+                        .collect { devices ->
+                            for (device in devices) {
+                                val primary = try {
+                                    val addrs = device.addresses
+                                    addrs?.firstOrNull()?.toString()
+                                } catch (_: Throwable) {
+                                    null
+                                } ?: continue
 
-                            val host = try {
-                                val uri = android.net.Uri.parse(primary)
-                                uri.host ?: primary
-                            } catch (_: Exception) {
-                                primary
-                            }
-
-                            if (!found.containsKey(host)) {
-                                found[host] = DiscoveredCamera(
-                                    host = host,
-                                    name = device.name ?: host,
-                                    manufacturer = device.manufacturer ?: "",
-                                    model = device.model ?: "",
-                                    serviceUrl = primary
-                                )
+                                val host = extractHost(primary) ?: continue
+                                if (host !in found) {
+                                    found[host] = DiscoveredCamera(
+                                        host = host,
+                                        name = host,
+                                        serviceUrl = if (primary.startsWith("http")) primary
+                                        else "http://$host/onvif/device_service"
+                                    )
+                                }
                             }
                         }
-                    }
+                }
+                found.values.toList()
+            } catch (e: Exception) {
+                Log.e(TAG, "Discovery failed", e)
+                emptyList()
+            } finally {
+                if (multicastLock.isHeld) multicastLock.release()
             }
-            found.values.toList()
-        } catch (e: Exception) {
-            Log.e(TAG, "Discovery failed", e)
-            emptyList()
-        } finally {
-            if (multicastLock.isHeld) {
-                multicastLock.release()
-            }
+        }
+
+    private fun extractHost(primary: String): String? {
+        return try {
+            val withScheme = if (primary.startsWith("http")) primary else "http://$primary"
+            android.net.Uri.parse(withScheme).host
+                ?: primary.removePrefix("http://").removePrefix("https://")
+                    .substringBefore("/").substringBefore(":")
+        } catch (_: Exception) {
+            null
         }
     }
 
@@ -88,48 +84,69 @@ class OnvifHelper(private val context: Context) {
         val serviceUrl: String = ""
     )
 
-    /**
-     * Connect to ONVIF device and get RTSP stream URI + profile token for PTZ.
-     */
     suspend fun getStreamInfo(
         hostOrUrl: String,
         username: String,
         password: String
     ): StreamInfo? = withContext(Dispatchers.IO) {
         try {
-            val endpoint = when {
-                hostOrUrl.startsWith("http") -> hostOrUrl
-                hostOrUrl.contains("/onvif") -> "http://$hostOrUrl"
-                else -> "http://$hostOrUrl/onvif/device_service"
-            }
+            val hostOnly = hostOrUrl
+                .removePrefix("http://")
+                .removePrefix("https://")
+                .substringBefore("/")
+                .substringBefore(":")
 
             val device = if (username.isBlank()) {
-                OnvifDevice.requestDevice(endpoint)
+                OnvifDevice.requestDevice(hostOnly)
             } else {
-                OnvifDevice.requestDevice(endpoint, username, password)
+                OnvifDevice.requestDevice(hostOnly, username, password)
+            }
+
+            val profiles = device.getProfiles()
+            if (profiles.isEmpty()) return@withContext null
+            val profile = profiles.first()
+
+            val uri: String? = try {
+                val methods = device.javaClass.methods.filter { it.name == "getStreamURI" }
+                var result: String? = null
+                for (m in methods) {
+                    try {
+                        result = when (m.parameterCount) {
+                            1 -> m.invoke(device, profile) as? String
+                            2 -> m.invoke(device, profile, true) as? String
+                            else -> null
+                        }
+                        if (!result.isNullOrBlank()) break
+                    } catch (_: Throwable) {
+                    }
+                }
+                result
+            } catch (_: Throwable) {
+                null
+            }
+
+            if (uri.isNullOrBlank()) return@withContext null
+
+            val token = try {
+                val getToken = profile.javaClass.methods
+                    .firstOrNull { it.name == "getToken" && it.parameterCount == 0 }
+                (getToken?.invoke(profile) as? String)?.takeIf { it.isNotBlank() } ?: "Profile_1"
+            } catch (_: Exception) {
+                "Profile_1"
             }
 
             try {
-                val profiles = device.getProfiles()
-                val profile = profiles.firstOrNull { it.encoding != null }
-                    ?: profiles.firstOrNull()
-                    ?: return@withContext null
-
-                val uri = device.getStreamURI(profile) ?: return@withContext null
-                // token field name may vary by library version
-                val token = try {
-                    profile.token ?: profile.toString().substringAfter("token=").substringBefore(",")
-                } catch (_: Exception) {
-                    "Profile_1"
-                }
-                StreamInfo(
-                    rtspUri = uri,
-                    profileToken = token.ifBlank { "Profile_1" },
-                    serviceUrl = endpoint
-                )
-            } finally {
-                device.close()
+                device.javaClass.methods
+                    .firstOrNull { it.name == "close" && it.parameterCount == 0 }
+                    ?.invoke(device)
+            } catch (_: Exception) {
             }
+
+            StreamInfo(
+                rtspUri = uri,
+                profileToken = token,
+                serviceUrl = "http://$hostOnly/onvif/device_service"
+            )
         } catch (e: Exception) {
             Log.e(TAG, "Failed to get stream info from $hostOrUrl", e)
             null

@@ -37,8 +37,10 @@ android {
         isCoreLibraryDesugaringEnabled = true
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
+    kotlin {
+        compilerOptions {
+            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        }
     }
 
     buildFeatures {
@@ -53,7 +55,6 @@ android {
 }
 
 dependencies {
-    // Compose BOM — September 2026
     val composeBom = platform("androidx.compose:compose-bom:2026.09.00")
     implementation(composeBom)
     androidTestImplementation(composeBom)
@@ -70,28 +71,21 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.4")
 
-    // Media3 ExoPlayer + RTSP (fallback)
     val media3Version = "1.11.1"
     implementation("androidx.media3:media3-exoplayer:$media3Version")
     implementation("androidx.media3:media3-exoplayer-rtsp:$media3Version")
     implementation("androidx.media3:media3-ui:$media3Version")
 
-    // LibVLC — основной плеер
-    implementation("org.videolan.android:libvlc-all:3.6.5")
+    implementation("org.videolan.android:libvlc-all:3.7.7")
 
-    // ONVIF
-    implementation("com.seanproctor:onvifcamera:2.2.0")
+    implementation("com.seanproctor:onvifcamera:2.2.1")
 
-    // OkHttp for PTZ SOAP
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
-    // Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
 
-    // DataStore
     implementation("androidx.datastore:datastore-preferences:1.1.7")
 
-    // WireGuard tunnel (встроенный VPN)
     implementation("com.wireguard.android:tunnel:1.0.20260102")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 
