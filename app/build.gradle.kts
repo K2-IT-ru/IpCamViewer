@@ -6,12 +6,12 @@ plugins {
 
 android {
     namespace = "com.example.ipcamviewer"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.example.ipcamviewer"
         minSdk = 26
-        targetSdk = 36
+        targetSdk = 37
         versionCode = 2
         versionName = "1.1"
 
@@ -78,7 +78,6 @@ dependencies {
 
     implementation("org.videolan.android:libvlc-all:3.7.7")
 
-    // ONVIF 3.x — OnvifDiscoveryManager + requestDevice(url, user, pass)
     implementation("com.seanproctor:onvifcamera:3.0.0-alpha02")
 
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
