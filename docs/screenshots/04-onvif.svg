@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="720" viewBox="0 0 360 720">
+  <rect width="360" height="720" rx="28" fill="#0d1117"/>
+  <rect x="12" y="12" width="336" height="696" rx="22" fill="#161b22"/>
+  <rect x="12" y="52" width="336" height="48" fill="#21262d"/>
+  <text x="28" y="82" fill="#f0f6fc" font-family="system-ui,sans-serif" font-size="16">← ONVIF discovery</text>
+  <rect x="24" y="120" width="312" height="44" rx="12" fill="#238636"/>
+  <text x="120" y="147" fill="#fff" font-family="system-ui,sans-serif" font-size="14">Scan network</text>
+  <text x="28" y="190" fill="#8b949e" font-family="system-ui,sans-serif" font-size="12">Found devices</text>
+  <rect x="24" y="206" width="312" height="64" rx="12" fill="#21262d"/>
+  <text x="40" y="232" fill="#f0f6fc" font-family="system-ui,sans-serif" font-size="14">192.168.1.64</text>
+  <text x="40" y="252" fill="#8b949e" font-family="system-ui,sans-serif" font-size="12">Hikvision · NetworkVideoTransmitter</text>
+  <rect x="24" y="280" width="312" height="64" rx="12" fill="#21262d"/>
+  <text x="40" y="306" fill="#f0f6fc" font-family="system-ui,sans-serif" font-size="14">192.168.1.70</text>
+  <text x="40" y="326" fill="#8b949e" font-family="system-ui,sans-serif" font-size="12">Dahua · IPC-HFW</text>
+  <rect x="24" y="354" width="312" height="64" rx="12" fill="#21262d"/>
+  <text x="40" y="380" fill="#f0f6fc" font-family="system-ui,sans-serif" font-size="14">192.168.1.88</text>
+  <text x="40" y="400" fill="#8b949e" font-family="system-ui,sans-serif" font-size="12">Generic ONVIF</text>
+  <text x="90" y="700" fill="#484f58" font-family="system-ui,sans-serif" font-size="11">ONVIF discovery</text>
+</svg>

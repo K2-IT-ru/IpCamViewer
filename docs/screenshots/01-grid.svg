@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="720" viewBox="0 0 360 720">
+  <rect width="360" height="720" rx="28" fill="#0d1117"/>
+  <rect x="12" y="12" width="336" height="696" rx="22" fill="#161b22"/>
+  <!-- status bar -->
+  <text x="28" y="42" fill="#8b949e" font-family="system-ui,sans-serif" font-size="12">9:41</text>
+  <text x="300" y="42" fill="#8b949e" font-family="system-ui,sans-serif" font-size="12">100%</text>
+  <!-- top bar -->
+  <rect x="12" y="52" width="336" height="48" fill="#21262d"/>
+  <text x="28" y="82" fill="#f0f6fc" font-family="system-ui,sans-serif" font-size="18" font-weight="600">IP Cam Viewer</text>
+  <circle cx="280" cy="76" r="14" fill="#30363d"/>
+  <text x="274" y="81" fill="#58a6ff" font-family="system-ui,sans-serif" font-size="14">+</text>
+  <circle cx="318" cy="76" r="14" fill="#30363d"/>
+  <text x="311" y="81" fill="#58a6ff" font-family="system-ui,sans-serif" font-size="12">🔍</text>
+  <!-- 2x2 grid -->
+  <rect x="24" y="116" width="150" height="112" rx="10" fill="#010409" stroke="#30363d"/>
+  <text x="70" y="170" fill="#8b949e" font-family="system-ui,sans-serif" font-size="13">Cam 1</text>
+  <text x="52" y="190" fill="#3fb950" font-family="system-ui,sans-serif" font-size="11">● Live</text>
+  <rect x="186" y="116" width="150" height="112" rx="10" fill="#010409" stroke="#30363d"/>
+  <text x="232" y="170" fill="#8b949e" font-family="system-ui,sans-serif" font-size="13">Cam 2</text>
+  <text x="214" y="190" fill="#3fb950" font-family="system-ui,sans-serif" font-size="11">● Live</text>
+  <rect x="24" y="240" width="150" height="112" rx="10" fill="#010409" stroke="#30363d"/>
+  <text x="70" y="294" fill="#8b949e" font-family="system-ui,sans-serif" font-size="13">Cam 3</text>
+  <text x="52" y="314" fill="#d29922" font-family="system-ui,sans-serif" font-size="11">● Connecting</text>
+  <rect x="186" y="240" width="150" height="112" rx="10" fill="#010409" stroke="#30363d"/>
+  <text x="222" y="294" fill="#8b949e" font-family="system-ui,sans-serif" font-size="13">Yard</text>
+  <text x="214" y="314" fill="#3fb950" font-family="system-ui,sans-serif" font-size="11">● Live</text>
+  <!-- bottom actions -->
+  <rect x="24" y="620" width="150" height="44" rx="12" fill="#238636"/>
+  <text x="58" y="647" fill="#ffffff" font-family="system-ui,sans-serif" font-size="14">Add camera</text>
+  <rect x="186" y="620" width="150" height="44" rx="12" fill="#21262d" stroke="#30363d"/>
+  <text x="218" y="647" fill="#58a6ff" font-family="system-ui,sans-serif" font-size="14">WireGuard</text>
+  <text x="110" y="700" fill="#484f58" font-family="system-ui,sans-serif" font-size="11">Home · grid 2×2</text>
+</svg>

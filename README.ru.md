@@ -10,6 +10,23 @@ Android-приложение для просмотра **IP-камер** — с�
 
 ---
 
+## Скриншоты
+
+<p align="center">
+  <img src="docs/screenshots/01-grid.svg" width="180" alt="Сетка камер" />
+  <img src="docs/screenshots/02-fullscreen-ptz.svg" width="180" alt="Полный экран PTZ" />
+  <img src="docs/screenshots/03-wireguard.svg" width="180" alt="WireGuard" />
+  <img src="docs/screenshots/04-onvif.svg" width="180" alt="ONVIF" />
+</p>
+
+| Сетка | Полный экран + PTZ | WireGuard | ONVIF |
+|:-----:|:------------------:|:---------:|:-----:|
+| Главный экран | Управление | Конфиг / подключение | Поиск в сети |
+
+> Макеты интерфейса. Реальные скриншоты с телефона можно положить в `docs/screenshots/` (PNG/JPG) вместо SVG.
+
+---
+
 ## Установка
 
 1. Откройте последний **[Release](https://github.com/K2-IT-ru/IpCamViewer/releases/latest)**.
@@ -85,24 +102,7 @@ echo "sdk.dir=$HOME/Android/Sdk" > local.properties
 
 ## Стек
 
-| | |
-|--|--|
-| Kotlin · Jetpack Compose · Material 3 | |
-| LibVLC · Media3 ExoPlayer | |
-| ONVIF (`onvifcamera`) · WireGuard tunnel | |
-| AGP 9.4 · Gradle 9.6 · compileSdk 37 | |
-
----
-
-## Структура
-
-```text
-app/src/main/java/com/example/ipcamviewer/
-├── MainActivity.kt
-├── data/          # камеры, ONVIF, PTZ, WireGuard
-├── ui/            # сетка, поиск, полный экран, WG
-└── viewmodel/
-```
+Kotlin · Jetpack Compose · Material 3 · LibVLC · Media3 · ONVIF · WireGuard · AGP 9.4 · compileSdk 37
 
 ---
 
