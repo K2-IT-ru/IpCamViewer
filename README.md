@@ -5,6 +5,7 @@
 [![Build APK](https://img.shields.io/badge/GitHub%20Actions-Build%20APK-blue)](#сборка)
 [![Platform](https://img.shields.io/badge/Android-8.0%2B-green)](#требования)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.2-purple)](#стек)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 ---
 
@@ -29,7 +30,7 @@
 - Главный экран — сетка камер и быстрые действия  
 - Поиск ONVIF → логин/пароль → RTSP URI  
 - Полный экран с PTZ-панелью  
-- WireGuard: вставка `.conf` и подключение  
+- WireGuard: вставка конфига и подключение  
 
 ---
 
@@ -51,7 +52,7 @@
 | ONVIF | `com.seanproctor:onvifcamera` |
 | VPN | `com.wireguard.android:tunnel` |
 | Сборка | AGP 9.4.1, Gradle 9.6, Compose BOM 2026.09 |
-| min / target SDK | 26 / 36 |
+| min / target SDK | 26 / 37 |
 
 ---
 
@@ -125,7 +126,7 @@ app/src/main/java/com/example/ipcamviewer/
 Отдельный VPN-клиент не нужен.
 
 1. Иконка ключа на главном экране.  
-2. Вставьте содержимое файла `.conf`.  
+2. Вставьте содержимое конфига или откройте файл.  
 3. «Подключить» → системный запрос разрешения VPN.  
 4. Камеры доступны по IP в туннеле.
 
@@ -156,7 +157,8 @@ app/src/main/java/com/example/ipcamviewer/
 
 ## Лицензия
 
-Код примера можно использовать свободно в своих проектах.  
+[MIT](LICENSE) © 2026 K2-IT-ru.
+
 Сторонние библиотеки — по своим лицензиям (LibVLC — LGPL, WireGuard tunnel — Apache 2.0 и т.д.).
 
 ---
@@ -164,7 +166,7 @@ app/src/main/java/com/example/ipcamviewer/
 ## Roadmap (идеи)
 
 - [ ] Сохранение WireGuard-конфига между запусками  
-- [ ] Импорт `.conf` из файла / QR  
+- [ ] Импорт QR  
 - [ ] Запись фрагментов RTSP  
 - [ ] Виджет или быстрый запуск нужной камеры  
 - [ ] Release-сборка с signing secrets в Actions  
