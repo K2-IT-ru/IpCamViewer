@@ -1,104 +1,96 @@
 # IP Cam Viewer
 
-**Android app for viewing IP cameras** with a multi-camera grid, ONVIF discovery, PTZ, built-in WireGuard, and VLC playback.
+Android app for viewing **IP cameras** — grid layout, ONVIF discovery, PTZ, built-in WireGuard, VLC player.
 
-[![Build APK](https://img.shields.io/badge/GitHub%20Actions-Build%20APK-blue)](#build)
-[![Platform](https://img.shields.io/badge/Android-8.0%2B-green)](#requirements)
-[![Kotlin](https://img.shields.io/badge/Kotlin-2.2-purple)](#stack)
+[![Release](https://img.shields.io/github/v/release/K2-IT-ru/IpCamViewer?label=Release)](https://github.com/K2-IT-ru/IpCamViewer/releases/latest)
+[![Android](https://img.shields.io/badge/Android-8.0%2B-green)](#requirements)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-**Languages:** English · [Русский](README.ru.md)
+**[Download APK](https://github.com/K2-IT-ru/IpCamViewer/releases/latest)** · [Русский](README.ru.md)
+
+---
+
+## Install
+
+1. Open the latest **[Release](https://github.com/K2-IT-ru/IpCamViewer/releases/latest)**.
+2. Download `IpCamViewer-v*.apk`.
+3. Install on the phone (allow “unknown sources” if asked).
+
+**Requires:** Android 8.0+ (API 26).
 
 ---
 
 ## Features
 
-| Feature | Description |
-|--------|-------------|
-| **Camera grid** | 1×1, 2×2, 3×3, 4×4 — multiple streams on one screen |
-| **ONVIF Discovery** | Auto-find cameras on the local network (WS-Discovery) |
-| **RTSP** | Manually add any RTSP URL |
-| **VLC (LibVLC)** | Primary player — H.264/H.265, RTSP over TCP, low latency |
-| **ExoPlayer** | Fallback engine (selectable per camera) |
-| **Fullscreen** | Tap a camera + device rotation (sensor) |
-| **PTZ** | Pan / Tilt / Zoom for ONVIF cameras (ContinuousMove) |
-| **WireGuard** | Built-in VPN — no separate VPN app required |
-| **Persistence** | Camera list stored in DataStore |
+- **Grid** — 1×1 … 4×4 streams on one screen  
+- **ONVIF** — discover cameras on the LAN  
+- **RTSP** — add any stream URL manually  
+- **VLC** — H.264 / H.265, RTSP over TCP  
+- **ExoPlayer** — optional per camera  
+- **Fullscreen** — tap a tile; rotation supported  
+- **PTZ** — pan / tilt / zoom (ONVIF ContinuousMove)  
+- **WireGuard** — VPN inside the app  
+- **Saved list** — cameras stored locally  
 
 ---
 
-## Typical usage
+## How to use
 
-- Home screen — camera grid and quick actions  
-- ONVIF search → login/password → RTSP URI  
-- Fullscreen with PTZ panel  
-- WireGuard: paste or open config → connect  
-
----
-
-## Requirements
-
-- **Android 8.0+** (API 26)
-- For ONVIF and LAN cameras — phone and cameras on the same network (or reachable via WireGuard)
-- JDK 17+ to build from source
+| Action | What to do |
+|--------|------------|
+| Add camera | **+** → RTSP URL |
+| Find cameras | **🔍** → ONVIF → login / password |
+| Fullscreen | Tap a camera tile |
+| VPN | **🔑** → paste or open config → Connect |
+| PTZ | In fullscreen, hold arrows / zoom |
 
 ---
 
-## Stack
+## WireGuard
 
-| Component | Version / tech |
-|-----------|----------------|
-| Language | Kotlin |
-| UI | Jetpack Compose + Material 3 |
-| Player | LibVLC 3.6.5, Media3 ExoPlayer |
-| ONVIF | `com.seanproctor:onvifcamera` |
-| VPN | `com.wireguard.android:tunnel` |
-| Build | AGP 9.4.1, Gradle 9.6, Compose BOM 2026.09 |
-| min / target SDK | 26 / 37 |
+No separate VPN app needed.
 
----
+1. Open the key icon on the home screen.  
+2. Paste a config or open a file.  
+3. Tap **Connect** and allow the system VPN permission.  
 
-## Quick start
+Use `AllowedIPs` for the camera subnet (or `0.0.0.0/0`).
 
-### Install APK
-
-1. Download the APK from the latest [**Release**](https://github.com/K2-IT-ru/IpCamViewer/releases/latest) (`IpCamViewer-v*.apk`),  
-   or build locally (see below).
-2. Install on the phone (allow installs from unknown sources if needed).
-
-### Usage
-
-1. **+** — add a camera manually (`rtsp://ip:554/...`).
-2. **🔍** — ONVIF discovery → select camera → username/password.
-3. Tap a tile — fullscreen.
-4. **🔑** — WireGuard: paste config or open a file → Connect.
-5. For ONVIF with PTZ in fullscreen — hold arrows / zoom.
+Keys are **not** generated in this app — use a ready config from your VPN admin.
 
 ---
 
-## Build
+## Build from source
 
-### Android Studio
+**Android Studio**
 
 ```text
 File → Open → project folder → Sync → Run
 ```
 
-### Command line
+**CLI**
 
 ```bash
 echo "sdk.dir=$HOME/Android/Sdk" > local.properties
 ./gradlew assembleDebug
-# APK: app/build/outputs/apk/debug/app-debug.apk
+# → app/build/outputs/apk/debug/app-debug.apk
 ```
 
-### GitHub Actions
+**CI**
 
-On push to `main` / `master`, or manually (**Actions → Build APK → Run workflow**), a debug APK is built and uploaded as an artifact.
+- Push to `main` → **Build APK** (artifact, ~14 days)  
+- Tag `v1.0.0` or **Actions → Release APK** → GitHub **Release** with APK  
 
-To publish a **Release** with an attached APK, push a tag `v*` (e.g. `v1.0.0`) or run **Actions → Release APK**.
+---
 
-Workflow files: [build-apk.yml](.github/workflows/build-apk.yml), [release.yml](.github/workflows/release.yml)
+## Stack
+
+| | |
+|--|--|
+| Kotlin · Jetpack Compose · Material 3 | |
+| LibVLC · Media3 ExoPlayer | |
+| ONVIF (`onvifcamera`) · WireGuard tunnel | |
+| AGP 9.4 · Gradle 9.6 · compileSdk 37 | |
 
 ---
 
@@ -107,74 +99,22 @@ Workflow files: [build-apk.yml](.github/workflows/build-apk.yml), [release.yml](
 ```text
 app/src/main/java/com/example/ipcamviewer/
 ├── MainActivity.kt
-├── data/
-│   ├── Camera.kt              # camera model
-│   ├── CameraRepository.kt    # DataStore
-│   ├── OnvifDiscovery.kt      # discovery + RTSP URI
-│   ├── PtzController.kt       # ONVIF PTZ (SOAP)
-│   └── WireGuardManager.kt    # built-in WG tunnel
-├── ui/
-│   ├── CameraGridScreen.kt
-│   ├── DiscoveryScreen.kt
-│   ├── FullScreenCameraScreen.kt
-│   ├── WireGuardScreen.kt
-│   └── components/            # VLC, ExoPlayer, PTZ UI
+├── data/          # cameras, ONVIF, PTZ, WireGuard
+├── ui/            # grid, discovery, fullscreen, WG screen
 └── viewmodel/
-    └── MainViewModel.kt
 ```
-
----
-
-## WireGuard
-
-No separate VPN client is required.
-
-1. Key icon on the home screen.  
-2. Paste the config text or open a file.  
-3. Connect → system VPN permission prompt.  
-4. Cameras are reachable by IP through the tunnel.
-
-Set `AllowedIPs` to the camera subnet or `0.0.0.0/0`.
-
----
-
-## PTZ
-
-Works for cameras with ONVIF PTZ (Profile S and similar):
-
-- arrows — pan/tilt (hold);  
-- **+ / −** — zoom;  
-- Stop — stop motion.
-
-Uses ContinuousMove and WS-Security PasswordDigest. Not all models support PTZ.
 
 ---
 
 ## Notes
 
-- Prefer a **real device**: emulators often struggle with multicast (ONVIF) and RTSP.  
-- VLC: `--rtsp-tcp`, ~300 ms caching.  
-- If ONVIF does not return a stream URI, a template RTSP URL is used and can be edited.  
-- Debug APK is signed with a debug key; Play Store release needs a proper signing config.
+- Prefer a **real device** (multicast / RTSP are weak on emulators).
+- Debug APK uses a debug signature — fine for personal use, not for Play Store.
+- Not every camera supports ONVIF PTZ.
 
 ---
 
 ## License
 
-[MIT](LICENSE) © 2026 K2-IT-ru.
-
-Third-party libraries keep their own licenses (LibVLC — LGPL, WireGuard tunnel — Apache 2.0, etc.).
-
----
-
-## Roadmap
-
-- [ ] Persist WireGuard config across launches  
-- [ ] QR import  
-- [ ] RTSP clip recording  
-- [ ] Widget / quick launch for a camera  
-- [ ] Release build with signing secrets in Actions  
-
----
-
-Built for convenient home and remote IP camera viewing over WireGuard — without a pile of separate apps.
+[MIT](LICENSE) © 2026 K2-IT-ru  
+Third-party libs keep their own licenses (LibVLC LGPL, WireGuard Apache 2.0, …).
