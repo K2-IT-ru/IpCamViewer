@@ -1,0 +1,240 @@
+package com.example.ipcamviewer.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.VideocamOff
+import androidx.compose.material.icons.filled.VpnKey
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ipcamviewer.data.Camera
+import com.example.ipcamviewer.ui.components.CameraPlayer
+import com.example.ipcamviewer.viewmodel.MainViewModel
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CameraGridScreen(
+    viewModel: MainViewModel,
+    onCameraClick: (Camera) -> Unit,
+    onOpenDiscovery: () -> Unit,
+    onOpenWireGuard: () -> Unit = {}
+) {
+    val cameras by viewModel.cameras.collectAsStateWithLifecycle()
+    var showAddDialog by remember { mutableStateOf(false) }
+    var cameraToDelete by remember { mutableStateOf<Camera?>(null) }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("IP Cameras (${cameras.size})") },
+                actions = {
+                    IconButton(onClick = onOpenWireGuard) {
+                        Icon(Icons.Default.VpnKey, contentDescription = "WireGuard VPN")
+                    }
+                    IconButton(onClick = onOpenDiscovery) {
+                        Icon(Icons.Default.Search, contentDescription = "ONVIF Discovery")
+                    }
+                }
+            )
+        },
+        floatingActionButton = {
+            FloatingActionButton(onClick = { showAddDialog = true }) {
+                Icon(Icons.Default.Add, contentDescription = "Add camera")
+            }
+        }
+    ) { padding ->
+        if (cameras.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(
+                        Icons.Default.VideocamOff,
+                        contentDescription = null,
+                        modifier = Modifier.padding(16.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "Нет камер\nНажмите + чтобы добавить вручную\nили 🔍 для поиска ONVIF",
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        } else {
+            val columns = when {
+                cameras.size == 1 -> 1
+                cameras.size <= 4 -> 2
+                cameras.size <= 9 -> 3
+                else -> 4
+            }
+
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(columns),
+                contentPadding = PaddingValues(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+            ) {
+                items(cameras, key = { it.id }) { camera ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(16f / 9f)
+                            .clickable { onCameraClick(camera) }
+                    ) {
+                        CameraPlayer(
+                            camera = camera,
+                            modifier = Modifier.fillMaxSize(),
+                            isFullScreen = false
+                        )
+                        IconButton(
+                            onClick = { cameraToDelete = camera },
+                            modifier = Modifier.align(Alignment.TopEnd)
+                        ) {
+                            Icon(
+                                Icons.Default.Delete,
+                                contentDescription = "Удалить",
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAddDialog) {
+        AddCameraDialog(
+            onDismiss = { showAddDialog = false },
+            onConfirm = { name, url, user, pass ->
+                viewModel.addCamera(name, url, user, pass)
+                showAddDialog = false
+            }
+        )
+    }
+
+    cameraToDelete?.let { cam ->
+        AlertDialog(
+            onDismissRequest = { cameraToDelete = null },
+            title = { Text("Удалить камеру?") },
+            text = { Text("Удалить «${cam.name}»?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.removeCamera(cam.id)
+                    cameraToDelete = null
+                }) {
+                    Text("Удалить")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { cameraToDelete = null }) {
+                    Text("Отмена")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun AddCameraDialog(
+    onDismiss: () -> Unit,
+    onConfirm: (name: String, url: String, user: String, pass: String) -> Unit
+) {
+    var name by remember { mutableStateOf("") }
+    var url by remember { mutableStateOf("rtsp://") }
+    var user by remember { mutableStateOf("") }
+    var pass by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Добавить камеру") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Название") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = { url = it },
+                    label = { Text("RTSP URL") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = user,
+                    onValueChange = { user = it },
+                    label = { Text("Логин (опционально)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = pass,
+                    onValueChange = { pass = it },
+                    label = { Text("Пароль (опционально)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    if (name.isNotBlank() && url.isNotBlank()) {
+                        onConfirm(name.trim(), url.trim(), user.trim(), pass)
+                    }
+                },
+                enabled = name.isNotBlank() && url.isNotBlank()
+            ) {
+                Text("Добавить")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Отмена")
+            }
+        }
+    )
+}
