@@ -24,11 +24,7 @@ data class DiscoveredCamera(
 )
 
 /**
- * ONVIF helper: WS-Discovery implemented locally (UDP multicast),
- * stream URI via com.seanproctor:onvifcamera OnvifDevice.
- *
- * Note: published onvifcamera artifacts do not expose OnvifDiscoveryManager
- * despite README examples — discovery is done here with DatagramSocket.
+ * ONVIF helper: WS-Discovery via UDP multicast + stream URI via OnvifDevice.
  */
 class OnvifHelper(private val context: Context) {
 
@@ -78,26 +74,25 @@ class OnvifHelper(private val context: Context) {
                     val probe = probeMessage().toByteArray(Charsets.UTF_8)
                     val group = InetAddress.getByName(WS_DISCOVERY_ADDRESS)
 
-                    // Send probe a few times (WS-Discovery retransmission)
                     repeat(3) {
                         try {
-                            val packet = DatagramPacket(probe, probe.size, group, WS_DISCOVERY_PORT)
-                            socket.send(packet)
+                            socket.send(DatagramPacket(probe, probe.size, group, WS_DISCOVERY_PORT))
                         } catch (e: Exception) {
                             Log.w(TAG, "Probe send failed", e)
                         }
-                        // Also try binding interfaces
                         try {
                             NetworkInterface.getNetworkInterfaces()?.toList()?.forEach { nif ->
                                 if (!nif.isUp || nif.isLoopback) return@forEach
                                 nif.inetAddresses.toList().forEach { addr ->
                                     if (addr is java.net.Inet4Address) {
                                         try {
-                                            val p = DatagramPacket(
-                                                probe, probe.size,
-                                                InetSocketAddress(group, WS_DISCOVERY_PORT)
+                                            socket.send(
+                                                DatagramPacket(
+                                                    probe,
+                                                    probe.size,
+                                                    InetSocketAddress(group, WS_DISCOVERY_PORT)
+                                                )
                                             )
-                                            socket.send(p)
                                         } catch (_: Exception) {
                                         }
                                     }
@@ -119,7 +114,6 @@ class OnvifHelper(private val context: Context) {
                                 found.putIfAbsent(cam.host, cam)
                             }
                         } catch (_: SocketTimeoutException) {
-                            // continue until deadline
                         } catch (e: Exception) {
                             Log.w(TAG, "Receive error", e)
                         }
@@ -134,15 +128,33 @@ class OnvifHelper(private val context: Context) {
             }
         }
 
-    private fun parseProbeMatch(xml: String, sourceIp: String?): DiscoveredCamera? {
-        // Extract XAddrs / service URLs from ProbeMatch
-        val xaddrs = Regex(
-            """<(?:\w+:)?XAddrs[^>]*>([^<]+)</(?:\w+:)?XAddrs>""",
-            RegexOption.IGNORE_CASE
-        ).find(xml)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+    private fun extractTag(xml: String, tag: String): String {
+        val open = xml.indexOf("<$tag", ignoreCase = true)
+        if (open < 0) {
+            // namespaced: <wsd:XAddrs
+            val idx = xml.indexOf(":$tag", ignoreCase = true)
+            if (idx < 0) return ""
+            val start = xml.indexOf('>', idx) + 1
+            if (start <= 0) return ""
+            val end = xml.indexOf("<", start)
+            if (end < 0) return ""
+            return xml.substring(start, end).trim()
+        }
+        val start = xml.indexOf('>', open) + 1
+        if (start <= 0) return ""
+        val end = xml.indexOf("<", start)
+        if (end < 0) return ""
+        return xml.substring(start, end).trim()
+    }
 
-        val urls = xaddrs.split(Regex("\\s+")).filter { it.startsWith("http") }
-        val primary = urls.firstOrNull() ?: sourceIp?.let { "http://$it/onvif/device_service" }
+    private fun parseProbeMatch(xml: String, sourceIp: String?): DiscoveredCamera? {
+        val xaddrs = extractTag(xml, "XAddrs")
+        val urls = xaddrs.split(' ', '\t', '\n', '\r')
+            .map { it.trim() }
+            .filter { it.startsWith("http") }
+
+        val primary = urls.firstOrNull()
+            ?: sourceIp?.let { "http://$it/onvif/device_service" }
             ?: return null
 
         val host = try {
@@ -153,20 +165,9 @@ class OnvifHelper(private val context: Context) {
             sourceIp ?: return null
         }
 
-        val scopes = Regex(
-            """<(?:\w+:)?Scopes[^>]*>([^<]+)</(?:\w+:)?Scopes>""",
-            RegexOption.IGNORE_CASE
-        ).find(xml)?.groupValues?.getOrNull(1).orEmpty()
-
-        val name = Regex("onvif://www\.onvif\.org/name/([^\\s]+)")
-            .find(scopes)?.groupValues?.getOrNull(1)
-            ?.replace("%20", " ")
-            ?: host
-
-        val manufacturer = Regex("onvif://www\.onvif\.org/hardware/([^\\s]+)")
-            .find(scopes)?.groupValues?.getOrNull(1)
-            ?.replace("%20", " ")
-            ?: ""
+        val scopes = extractTag(xml, "Scopes")
+        val name = extractScopeValue(scopes, "name") ?: host
+        val manufacturer = extractScopeValue(scopes, "hardware") ?: ""
 
         return DiscoveredCamera(
             host = host,
@@ -174,6 +175,19 @@ class OnvifHelper(private val context: Context) {
             manufacturer = manufacturer,
             serviceUrl = primary
         )
+    }
+
+    private fun extractScopeValue(scopes: String, key: String): String? {
+        val marker = "onvif://www.onvif.org/$key/"
+        val idx = scopes.indexOf(marker)
+        if (idx < 0) return null
+        val start = idx + marker.length
+        var end = start
+        while (end < scopes.length && !scopes[end].isWhitespace()) {
+            end++
+        }
+        if (end <= start) return null
+        return scopes.substring(start, end).replace("%20", " ")
     }
 
     data class StreamInfo(
@@ -216,12 +230,10 @@ class OnvifHelper(private val context: Context) {
 
                 val uri = device.getStreamURI(profile)
                 val token = try {
-                    // token may be a property on MediaProfile depending on library version
                     val m = profile.javaClass.methods.firstOrNull {
                         it.name == "getToken" && it.parameterCount == 0
                     }
-                    (m?.invoke(profile) as? String)?.takeIf { it.isNotBlank() }
-                        ?: "Profile_1"
+                    (m?.invoke(profile) as? String)?.takeIf { it.isNotBlank() } ?: "Profile_1"
                 } catch (_: Exception) {
                     "Profile_1"
                 }
