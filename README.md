@@ -62,7 +62,7 @@
 
 ### Install APK
 
-1. Download **app-debug.apk** from [GitHub Actions](../../actions) (artifact `app-debug-apk`),  
+1. Download the APK from the latest [**Release**](https://github.com/K2-IT-ru/IpCamViewer/releases/latest) (`IpCamViewer-v*.apk`),  
    or build locally (see below).
 2. Install on the phone (allow installs from unknown sources if needed).
 
@@ -96,7 +96,9 @@ echo "sdk.dir=$HOME/Android/Sdk" > local.properties
 
 On push to `main` / `master`, or manually (**Actions → Build APK → Run workflow**), a debug APK is built and uploaded as an artifact.
 
-Workflow file: [`.github/workflows/build-apk.yml`](.github/workflows/build-apk.yml)
+To publish a **Release** with an attached APK, push a tag `v*` (e.g. `v1.0.0`) or run **Actions → Release APK**.
+
+Workflow files: [build-apk.yml](.github/workflows/build-apk.yml), [release.yml](.github/workflows/release.yml)
 
 ---
 
