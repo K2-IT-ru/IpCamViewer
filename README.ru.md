@@ -114,6 +114,13 @@ Kotlin · Jetpack Compose · Material 3 · LibVLC · Media3 · ONVIF · WireGuar
 
 ---
 
+## Создатели
+
+- **K2-IT-ru** — автор и поддержка  
+- **Grok (xAI)** — помощь с кодом, архитектурой и документацией
+
+---
+
 ## Лицензия
 
 [MIT](LICENSE) © 2026 K2-IT-ru  
