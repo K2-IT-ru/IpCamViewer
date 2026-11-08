@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,6 +24,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -34,6 +36,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -76,10 +79,7 @@ fun CameraGridScreen(
                         ) {
                             DropdownMenuItem(
                                 text = {
-                                    Text(
-                                        if (themeMode == AppThemeMode.DARK) "● Тёмная"
-                                        else "Тёмная"
-                                    )
+                                    Text(if (themeMode == AppThemeMode.DARK) "● Тёмная" else "Тёмная")
                                 },
                                 onClick = {
                                     viewModel.setThemeMode(AppThemeMode.DARK)
@@ -142,7 +142,7 @@ fun CameraGridScreen(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = "Нет камер\nНажмите + чтобы добавить вручную\nили 🔍 для поиска ONVIF",
+                        text = "Нет камер\n+ → Techage / RTSP\n🔍 → ONVIF (вручную :8899)",
                         textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -197,8 +197,12 @@ fun CameraGridScreen(
     if (showAddDialog) {
         AddCameraDialog(
             onDismiss = { showAddDialog = false },
-            onConfirm = { name, url, user, pass ->
+            onConfirmRtsp = { name, url, user, pass ->
                 viewModel.addCamera(name, url, user, pass)
+                showAddDialog = false
+            },
+            onConfirmTechage = { name, host, user, pass, stream ->
+                viewModel.addTechageCamera(name, host, user, pass, channel = 1, stream = stream)
                 showAddDialog = false
             }
         )
@@ -213,14 +217,10 @@ fun CameraGridScreen(
                 TextButton(onClick = {
                     viewModel.removeCamera(cam.id)
                     cameraToDelete = null
-                }) {
-                    Text("Удалить")
-                }
+                }) { Text("Удалить") }
             },
             dismissButton = {
-                TextButton(onClick = { cameraToDelete = null }) {
-                    Text("Отмена")
-                }
+                TextButton(onClick = { cameraToDelete = null }) { Text("Отмена") }
             }
         )
     }
@@ -229,18 +229,34 @@ fun CameraGridScreen(
 @Composable
 private fun AddCameraDialog(
     onDismiss: () -> Unit,
-    onConfirm: (name: String, url: String, user: String, pass: String) -> Unit
+    onConfirmRtsp: (name: String, url: String, user: String, pass: String) -> Unit,
+    onConfirmTechage: (name: String, host: String, user: String, pass: String, stream: Int) -> Unit
 ) {
+    var modeTechage by remember { mutableStateOf(true) }
     var name by remember { mutableStateOf("") }
+    var host by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("rtsp://") }
-    var user by remember { mutableStateOf("") }
+    var user by remember { mutableStateOf("admin") }
     var pass by remember { mutableStateOf("") }
+    var stream by remember { mutableIntStateOf(0) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Добавить камеру") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = modeTechage,
+                        onClick = { modeTechage = true },
+                        label = { Text("Techage / XMeye") }
+                    )
+                    FilterChip(
+                        selected = !modeTechage,
+                        onClick = { modeTechage = false },
+                        label = { Text("RTSP URL") }
+                    )
+                }
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -248,45 +264,100 @@ private fun AddCameraDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                OutlinedTextField(
-                    value = url,
-                    onValueChange = { url = it },
-                    label = { Text("RTSP URL") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = user,
-                    onValueChange = { user = it },
-                    label = { Text("Логин (опционально)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = pass,
-                    onValueChange = { pass = it },
-                    label = { Text("Пароль (опционально)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                if (modeTechage) {
+                    OutlinedTextField(
+                        value = host,
+                        onValueChange = { host = it },
+                        label = { Text("IP камеры") },
+                        placeholder = { Text("192.168.1.64") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = user,
+                        onValueChange = { user = it },
+                        label = { Text("Логин") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = pass,
+                        onValueChange = { pass = it },
+                        label = { Text("Пароль") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = stream == 0,
+                            onClick = { stream = 0 },
+                            label = { Text("Основной") }
+                        )
+                        FilterChip(
+                            selected = stream == 1,
+                            onClick = { stream = 1 },
+                            label = { Text("Субпоток") }
+                        )
+                    }
+                    Text(
+                        text = "URL: user=&password=&channel=1&stream=$stream.sdp?real_stream",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    OutlinedTextField(
+                        value = url,
+                        onValueChange = { url = it },
+                        label = { Text("RTSP URL") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = user,
+                        onValueChange = { user = it },
+                        label = { Text("Логин (если не в URL)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = pass,
+                        onValueChange = { pass = it },
+                        label = { Text("Пароль (если не в URL)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
         },
         confirmButton = {
             TextButton(
                 onClick = {
-                    if (name.isNotBlank() && url.isNotBlank()) {
-                        onConfirm(name.trim(), url.trim(), user.trim(), pass)
+                    if (modeTechage) {
+                        if (host.isNotBlank()) {
+                            onConfirmTechage(
+                                name.ifBlank { host.trim() },
+                                host.trim(),
+                                user.trim(),
+                                pass,
+                                stream
+                            )
+                        }
+                    } else {
+                        if (url.isNotBlank()) {
+                            onConfirmRtsp(
+                                name.ifBlank { "Camera" },
+                                url.trim(),
+                                user.trim(),
+                                pass
+                            )
+                        }
                     }
                 },
-                enabled = name.isNotBlank() && url.isNotBlank()
-            ) {
-                Text("Добавить")
-            }
+                enabled = if (modeTechage) host.isNotBlank() else url.isNotBlank()
+            ) { Text("Добавить") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Отмена")
-            }
+            TextButton(onClick = onDismiss) { Text("Отмена") }
         }
     )
 }

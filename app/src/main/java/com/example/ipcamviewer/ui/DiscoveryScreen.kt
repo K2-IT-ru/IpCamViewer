@@ -3,7 +3,6 @@ package com.example.ipcamviewer.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -22,6 +22,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -51,6 +52,7 @@ fun DiscoveryScreen(
     val error by viewModel.errorMessage.collectAsStateWithLifecycle()
 
     var selectedDevice by remember { mutableStateOf<DiscoveredCamera?>(null) }
+    var showManual by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         if (discovered.isEmpty() && !isDiscovering) {
@@ -61,13 +63,16 @@ fun DiscoveryScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("ONVIF Discovery") },
+                title = { Text("ONVIF") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
                     }
                 },
                 actions = {
+                    IconButton(onClick = { showManual = true }) {
+                        Icon(Icons.Default.Add, contentDescription = "Вручную")
+                    }
                     IconButton(
                         onClick = { viewModel.startDiscovery() },
                         enabled = !isDiscovering
@@ -84,6 +89,13 @@ fun DiscoveryScreen(
                 .padding(padding)
                 .padding(16.dp)
         ) {
+            Text(
+                text = "Techage / XMeye / iCSee: ONVIF часто порт 8899. Можно ввести IP вручную (+).",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+
             if (isDiscovering) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -105,7 +117,7 @@ fun DiscoveryScreen(
 
             if (!isDiscovering && discovered.isEmpty() && error == null) {
                 Text(
-                    text = "Камеры не найдены.\nУбедитесь, что телефон и камеры подключены к одной Wi-Fi сети.",
+                    text = "Камеры не найдены автоматически.\nДобавьте вручную (+) или пресет Techage на главном экране.",
                     style = MaterialTheme.typography.bodyMedium
                 )
             }
@@ -130,11 +142,9 @@ fun DiscoveryScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            if (device.manufacturer.isNotBlank() || device.model.isNotBlank()) {
+                            if (device.serviceUrl.isNotBlank()) {
                                 Text(
-                                    text = listOf(device.manufacturer, device.model)
-                                        .filter { it.isNotBlank() }
-                                        .joinToString(" • "),
+                                    text = device.serviceUrl,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -144,6 +154,13 @@ fun DiscoveryScreen(
                 }
             }
 
+            OutlinedButton(
+                onClick = { showManual = true },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Добавить ONVIF вручную (IP:8899)")
+            }
+            Spacer(Modifier.height(8.dp))
             Button(
                 onClick = { viewModel.startDiscovery() },
                 enabled = !isDiscovering,
@@ -156,7 +173,8 @@ fun DiscoveryScreen(
 
     selectedDevice?.let { device ->
         CredentialsDialog(
-            device = device,
+            title = "Добавить ${device.host}",
+            defaultName = device.name.ifBlank { device.host },
             onDismiss = { selectedDevice = null },
             onConfirm = { user, pass, name ->
                 viewModel.addDiscoveredCamera(device, user, pass, name)
@@ -165,21 +183,99 @@ fun DiscoveryScreen(
             }
         )
     }
+
+    if (showManual) {
+        ManualOnvifDialog(
+            onDismiss = { showManual = false },
+            onConfirm = { host, user, pass, name ->
+                viewModel.addManualOnvif(host, user, pass, name)
+                showManual = false
+                onBack()
+            }
+        )
+    }
+}
+
+@Composable
+private fun ManualOnvifDialog(
+    onDismiss: () -> Unit,
+    onConfirm: (host: String, user: String, pass: String, name: String) -> Unit
+) {
+    var host by remember { mutableStateOf("") }
+    var username by remember { mutableStateOf("admin") }
+    var password by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("ONVIF вручную") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "IP или URL. Для Techage часто: 192.168.1.x:8899",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                OutlinedTextField(
+                    value = host,
+                    onValueChange = { host = it },
+                    label = { Text("IP или host:порт") },
+                    placeholder = { Text("192.168.1.64:8899") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Название") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = username,
+                    onValueChange = { username = it },
+                    label = { Text("Логин") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text("Пароль") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    if (host.isNotBlank()) {
+                        onConfirm(host.trim(), username.trim(), password, name.trim())
+                    }
+                },
+                enabled = host.isNotBlank()
+            ) { Text("Добавить") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Отмена") }
+        }
+    )
 }
 
 @Composable
 private fun CredentialsDialog(
-    device: DiscoveredCamera,
+    title: String,
+    defaultName: String,
     onDismiss: () -> Unit,
     onConfirm: (user: String, pass: String, name: String) -> Unit
 ) {
     var username by remember { mutableStateOf("admin") }
     var password by remember { mutableStateOf("") }
-    var name by remember { mutableStateOf(device.name.ifBlank { device.host }) }
+    var name by remember { mutableStateOf(defaultName) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Добавить ${device.host}") },
+        title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
@@ -192,14 +288,14 @@ private fun CredentialsDialog(
                 OutlinedTextField(
                     value = username,
                     onValueChange = { username = it },
-                    label = { Text("Логин ONVIF") },
+                    label = { Text("Логин") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = password,
                     onValueChange = { password = it },
-                    label = { Text("Пароль ONVIF") },
+                    label = { Text("Пароль") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -208,14 +304,10 @@ private fun CredentialsDialog(
         confirmButton = {
             TextButton(onClick = {
                 onConfirm(username.trim(), password, name.trim())
-            }) {
-                Text("Добавить")
-            }
+            }) { Text("Добавить") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Отмена")
-            }
+            TextButton(onClick = onDismiss) { Text("Отмена") }
         }
     )
 }

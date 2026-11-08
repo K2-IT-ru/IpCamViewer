@@ -59,6 +59,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Techage / XMeye / iCSee path-style RTSP. */
+    fun addTechageCamera(
+        name: String,
+        host: String,
+        username: String,
+        password: String,
+        channel: Int = 1,
+        stream: Int = 0
+    ) {
+        viewModelScope.launch {
+            val url = Camera.techageRtsp(host, username, password, channel, stream)
+            repository.addCamera(
+                Camera(
+                    name = name.ifBlank { host },
+                    rtspUrl = url,
+                    username = username,
+                    password = password,
+                    isOnvif = false,
+                    onvifHost = host.trim().substringBefore(":"),
+                    onvifServiceUrl = "http://${host.trim().substringBefore(":")}:8899/onvif/device_service",
+                    playerEngine = PlayerEngine.VLC
+                )
+            )
+        }
+    }
+
     fun removeCamera(id: String) {
         viewModelScope.launch {
             repository.removeCamera(id)
@@ -79,12 +105,58 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _discoveredCameras.value = found
                 if (found.isEmpty()) {
                     _errorMessage.value =
-                        "Камеры не найдены. Нужна одна L2/L3 сеть (Wi‑Fi или WireGuard с AllowedIPs на подсеть камер). Multicast через интернет не работает."
+                        "Камеры не найдены multicast-поиском. Для Techage укажите адрес вручную (часто ONVIF :8899) или добавьте RTSP-пресет Techage."
                 }
             } catch (e: Exception) {
                 _errorMessage.value = "Ошибка обнаружения: ${e.message}"
             } finally {
                 _isDiscovering.value = false
+            }
+        }
+    }
+
+    fun addManualOnvif(
+        hostOrUrl: String,
+        username: String,
+        password: String,
+        name: String?
+    ) {
+        viewModelScope.launch {
+            _errorMessage.value = null
+            val endpoint = onvifHelper.normalizeOnvifEndpoint(hostOrUrl)
+            val host = android.net.Uri.parse(endpoint).host ?: hostOrUrl
+            val info = onvifHelper.getStreamInfo(endpoint, username, password)
+            if (info != null) {
+                repository.addCamera(
+                    Camera(
+                        name = name?.ifBlank { null } ?: host,
+                        rtspUrl = info.rtspUri,
+                        username = username,
+                        password = password,
+                        isOnvif = true,
+                        onvifHost = host,
+                        profileToken = info.profileToken,
+                        onvifServiceUrl = info.serviceUrl,
+                        playerEngine = PlayerEngine.VLC
+                    )
+                )
+            } else {
+                // Fall back to Techage-style RTSP (common for XM when ONVIF stream fails)
+                val url = Camera.techageRtsp(host, username, password)
+                repository.addCamera(
+                    Camera(
+                        name = name?.ifBlank { null } ?: host,
+                        rtspUrl = url,
+                        username = username,
+                        password = password,
+                        isOnvif = true,
+                        onvifHost = host,
+                        onvifServiceUrl = endpoint,
+                        playerEngine = PlayerEngine.VLC
+                    )
+                )
+                _errorMessage.value =
+                    "ONVIF не отдал URI. Добавлен Techage RTSP ($url). При необходимости смените stream=0/1."
             }
         }
     }
@@ -97,7 +169,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         viewModelScope.launch {
             _errorMessage.value = null
-            val endpoint = discovered.serviceUrl.ifBlank { discovered.host }
+            val endpoint = discovered.serviceUrl.ifBlank {
+                "http://${discovered.host}:8899/onvif/device_service"
+            }
             val info = onvifHelper.getStreamInfo(endpoint, username, password)
             if (info != null) {
                 repository.addCamera(
@@ -114,9 +188,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 )
             } else {
-                // Prefer Hikvision/Dahua-style paths over generic stream1
-                val guesses = onvifHelper.guessRtspUrls(discovered.host, username, password)
-                val url = guesses.first()
+                val url = Camera.techageRtsp(discovered.host, username, password)
                 repository.addCamera(
                     Camera(
                         name = name ?: discovered.name.ifBlank { discovered.host },
@@ -125,14 +197,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         password = password,
                         isOnvif = true,
                         onvifHost = discovered.host,
-                        onvifServiceUrl = discovered.serviceUrl.ifBlank {
-                            "http://${discovered.host}/onvif/device_service"
-                        },
+                        onvifServiceUrl = endpoint,
                         playerEngine = PlayerEngine.VLC
                     )
                 )
                 _errorMessage.value =
-                    "ONVIF не отдал RTSP URI (логин/пароль или профиль). Добавлен типовой URL — отредактируйте путь потока при необходимости."
+                    "ONVIF URI недоступен. Добавлен Techage RTSP. Проверьте пароль и что RTSP включён в камере."
             }
         }
     }

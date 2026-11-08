@@ -41,9 +41,9 @@ fun VlcPlayer(
             context.applicationContext,
             arrayListOf(
                 "--rtsp-tcp",
-                "--network-caching=800",
-                "--live-caching=800",
-                "--file-caching=800",
+                "--network-caching=1000",
+                "--live-caching=1000",
+                "--file-caching=1000",
                 "--clock-jitter=0",
                 "--clock-synchro=0",
                 "--drop-late-frames",
@@ -63,13 +63,18 @@ fun VlcPlayer(
             isLoading = true
             errorMessage = null
             try {
-                val plain = camera.getPlainRtspUrl()
-                val media = Media(libVLC, Uri.parse(plain))
+                // Xiongmai/Techage: full URL with path credentials; others: plain + options
+                val playUrl = if (camera.hasPathCredentials()) {
+                    camera.rtspUrl.trim()
+                } else {
+                    camera.getPlainRtspUrl()
+                }
+                val media = Media(libVLC, Uri.parse(playUrl))
                 media.setHWDecoderEnabled(true, false)
-                media.addOption(":network-caching=800")
+                media.addOption(":network-caching=1000")
                 media.addOption(":rtsp-tcp")
                 media.addOption(":rtsp-frame-buffer-size=500000")
-                if (camera.username.isNotBlank()) {
+                if (!camera.hasPathCredentials() && camera.username.isNotBlank()) {
                     media.addOption(":rtsp-user=${camera.username}")
                     media.addOption(":rtsp-pwd=${camera.password}")
                 }
@@ -88,7 +93,9 @@ fun VlcPlayer(
                         }
                         MediaPlayer.Event.EncounteredError -> {
                             isLoading = false
-                            errorMessage = "Нет видео (RTSP). Проверьте URL и логин/пароль"
+                            errorMessage =
+                                "Нет видео. Для Techage/XMeye: URL вида\n" +
+                                    "rtsp://IP:554/user=admin&password=XXX&channel=1&stream=0.sdp?real_stream"
                         }
                         MediaPlayer.Event.EndReached -> {
                             try {
