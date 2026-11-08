@@ -8,6 +8,8 @@ import com.example.ipcamviewer.data.CameraRepository
 import com.example.ipcamviewer.data.DiscoveredCamera
 import com.example.ipcamviewer.data.OnvifHelper
 import com.example.ipcamviewer.data.PlayerEngine
+import com.example.ipcamviewer.data.ThemePreferences
+import com.example.ipcamviewer.ui.theme.AppThemeMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -19,9 +21,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = CameraRepository(application)
     private val onvifHelper = OnvifHelper(application)
+    private val themePrefs = ThemePreferences(application)
 
     val cameras: StateFlow<List<Camera>> = repository.cameras
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val themeMode: StateFlow<AppThemeMode> = themePrefs.themeMode
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppThemeMode.DARK)
 
     private val _isDiscovering = MutableStateFlow(false)
     val isDiscovering: StateFlow<Boolean> = _isDiscovering.asStateFlow()
@@ -35,6 +41,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _selectedCameraId = MutableStateFlow<String?>(null)
     val selectedCameraId: StateFlow<String?> = _selectedCameraId.asStateFlow()
 
+    fun setThemeMode(mode: AppThemeMode) {
+        viewModelScope.launch { themePrefs.setThemeMode(mode) }
+    }
+
     fun addCamera(name: String, rtspUrl: String, username: String = "", password: String = "") {
         viewModelScope.launch {
             repository.addCamera(
@@ -42,7 +52,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     name = name,
                     rtspUrl = rtspUrl.trim(),
                     username = username,
-                    password = password
+                    password = password,
+                    playerEngine = PlayerEngine.VLC
                 )
             )
         }
@@ -67,7 +78,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val found = onvifHelper.discoverCameras()
                 _discoveredCameras.value = found
                 if (found.isEmpty()) {
-                    _errorMessage.value = "Камеры не найдены. Проверьте, что устройство и камеры в одной сети Wi-Fi."
+                    _errorMessage.value =
+                        "Камеры не найдены. Нужна одна L2/L3 сеть (Wi‑Fi или WireGuard с AllowedIPs на подсеть камер). Multicast через интернет не работает."
                 }
             } catch (e: Exception) {
                 _errorMessage.value = "Ошибка обнаружения: ${e.message}"
@@ -102,11 +114,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 )
             } else {
-                val url = if (username.isNotBlank()) {
-                    "rtsp://$username:$password@${discovered.host}:554/stream1"
-                } else {
-                    "rtsp://${discovered.host}:554/stream1"
-                }
+                // Prefer Hikvision/Dahua-style paths over generic stream1
+                val guesses = onvifHelper.guessRtspUrls(discovered.host, username, password)
+                val url = guesses.first()
                 repository.addCamera(
                     Camera(
                         name = name ?: discovered.name.ifBlank { discovered.host },
@@ -115,12 +125,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         password = password,
                         isOnvif = true,
                         onvifHost = discovered.host,
-                        onvifServiceUrl = "http://${discovered.host}/onvif/device_service",
+                        onvifServiceUrl = discovered.serviceUrl.ifBlank {
+                            "http://${discovered.host}/onvif/device_service"
+                        },
                         playerEngine = PlayerEngine.VLC
                     )
                 )
                 _errorMessage.value =
-                    "RTSP URI не получен через ONVIF. Добавлен шаблонный URL — отредактируйте при необходимости."
+                    "ONVIF не отдал RTSP URI (логин/пароль или профиль). Добавлен типовой URL — отредактируйте путь потока при необходимости."
             }
         }
     }

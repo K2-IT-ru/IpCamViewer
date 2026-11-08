@@ -15,10 +15,13 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -41,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ipcamviewer.data.Camera
 import com.example.ipcamviewer.ui.components.CameraPlayer
+import com.example.ipcamviewer.ui.theme.AppThemeMode
 import com.example.ipcamviewer.viewmodel.MainViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -52,14 +56,62 @@ fun CameraGridScreen(
     onOpenWireGuard: () -> Unit = {}
 ) {
     val cameras by viewModel.cameras.collectAsStateWithLifecycle()
+    val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
     var showAddDialog by remember { mutableStateOf(false) }
     var cameraToDelete by remember { mutableStateOf<Camera?>(null) }
+    var themeMenu by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("IP Cameras (${cameras.size})") },
                 actions = {
+                    Box {
+                        IconButton(onClick = { themeMenu = true }) {
+                            Icon(Icons.Default.Palette, contentDescription = "Тема")
+                        }
+                        DropdownMenu(
+                            expanded = themeMenu,
+                            onDismissRequest = { themeMenu = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        if (themeMode == AppThemeMode.DARK) "● Тёмная"
+                                        else "Тёмная"
+                                    )
+                                },
+                                onClick = {
+                                    viewModel.setThemeMode(AppThemeMode.DARK)
+                                    themeMenu = false
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        if (themeMode == AppThemeMode.TERMINAL) "● Terminal"
+                                        else "Terminal (зелёный)"
+                                    )
+                                },
+                                onClick = {
+                                    viewModel.setThemeMode(AppThemeMode.TERMINAL)
+                                    themeMenu = false
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        if (themeMode == AppThemeMode.SYSTEM) "● Системная"
+                                        else "Системная"
+                                    )
+                                },
+                                onClick = {
+                                    viewModel.setThemeMode(AppThemeMode.SYSTEM)
+                                    themeMenu = false
+                                }
+                            )
+                        }
+                    }
                     IconButton(onClick = onOpenWireGuard) {
                         Icon(Icons.Default.VpnKey, contentDescription = "WireGuard VPN")
                     }

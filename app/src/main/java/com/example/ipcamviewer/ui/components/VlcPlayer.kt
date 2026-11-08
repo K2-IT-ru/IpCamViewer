@@ -33,34 +33,52 @@ fun VlcPlayer(
     isFullScreen: Boolean = false
 ) {
     val context = LocalContext.current
-    var isLoading by remember { mutableStateOf(true) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var isLoading by remember(camera.id) { mutableStateOf(true) }
+    var errorMessage by remember(camera.id) { mutableStateOf<String?>(null) }
 
     val libVLC = remember {
         LibVLC(
-            context,
+            context.applicationContext,
             arrayListOf(
                 "--rtsp-tcp",
-                "--network-caching=300",
-                "--live-caching=300",
+                "--network-caching=800",
+                "--live-caching=800",
+                "--file-caching=800",
                 "--clock-jitter=0",
                 "--clock-synchro=0",
                 "--drop-late-frames",
                 "--skip-frames",
-                "--no-audio"
+                "--no-audio",
+                "--no-video-title-show",
+                "--avcodec-hw=any"
             )
         )
     }
 
     val mediaPlayer = remember { MediaPlayer(libVLC) }
+    var layoutReady by remember { mutableStateOf(false) }
 
-    DisposableEffect(camera.id) {
-        val url = camera.getAuthenticatedRtspUrl()
+    DisposableEffect(camera.id, layoutReady) {
+        if (!layoutReady) {
+            onDispose { }
+            return@DisposableEffect
+        }
+
+        isLoading = true
+        errorMessage = null
+
         try {
-            val media = Media(libVLC, Uri.parse(url))
+            // Prefer separate user/pwd options — more reliable than embedding in URL
+            val plain = camera.getPlainRtspUrl()
+            val media = Media(libVLC, Uri.parse(plain))
             media.setHWDecoderEnabled(true, false)
-            media.addOption(":network-caching=300")
+            media.addOption(":network-caching=800")
             media.addOption(":rtsp-tcp")
+            media.addOption(":rtsp-frame-buffer-size=500000")
+            if (camera.username.isNotBlank()) {
+                media.addOption(":rtsp-user=${camera.username}")
+                media.addOption(":rtsp-pwd=${camera.password}")
+            }
             mediaPlayer.media = media
             media.release()
 
@@ -76,20 +94,33 @@ fun VlcPlayer(
                     }
                     MediaPlayer.Event.EncounteredError -> {
                         isLoading = false
-                        errorMessage = "VLC error"
+                        errorMessage = "Нет видео (RTSP). Проверьте URL и логин/пароль"
                     }
                     MediaPlayer.Event.EndReached -> {
-                        mediaPlayer.stop()
-                        mediaPlayer.play()
+                        try {
+                            mediaPlayer.stop()
+                            mediaPlayer.play()
+                        } catch (_: Exception) {
+                        }
                     }
                 }
             }
             mediaPlayer.play()
         } catch (e: Exception) {
-            errorMessage = e.message ?: "Error"
+            errorMessage = e.message ?: "Ошибка VLC"
             isLoading = false
         }
 
+        onDispose {
+            try {
+                mediaPlayer.stop()
+                mediaPlayer.detachViews()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    DisposableEffect(Unit) {
         onDispose {
             try {
                 mediaPlayer.stop()
@@ -108,12 +139,17 @@ fun VlcPlayer(
         AndroidView(
             factory = { ctx ->
                 VLCVideoLayout(ctx).also { layout ->
-                    mediaPlayer.attachViews(layout, null, false, false)
+                    try {
+                        mediaPlayer.attachViews(layout, null, false, false)
+                        layoutReady = true
+                    } catch (_: Exception) {
+                    }
                 }
             },
             update = { layout ->
                 try {
                     mediaPlayer.attachViews(layout, null, false, false)
+                    layoutReady = true
                 } catch (_: Exception) {
                 }
             },
@@ -121,7 +157,7 @@ fun VlcPlayer(
         )
 
         if (isLoading && errorMessage == null) {
-            CircularProgressIndicator(color = Color.White)
+            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
         }
 
         errorMessage?.let { msg ->
@@ -132,7 +168,7 @@ fun VlcPlayer(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .padding(8.dp)
-                    .background(Color.Black.copy(alpha = 0.6f))
+                    .background(Color.Black.copy(alpha = 0.7f))
                     .padding(8.dp)
             )
         }
