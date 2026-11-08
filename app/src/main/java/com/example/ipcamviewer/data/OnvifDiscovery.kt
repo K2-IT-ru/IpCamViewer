@@ -14,8 +14,6 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
-import java.net.InetSocketAddress
-import java.net.NetworkInterface
 import java.net.SocketTimeoutException
 import java.security.MessageDigest
 import java.text.SimpleDateFormat
@@ -34,9 +32,6 @@ data class DiscoveredCamera(
     val serviceUrl: String = ""
 )
 
-/**
- * ONVIF: WS-Discovery + stream URI via library, with SOAP GetStreamUri fallback.
- */
 class OnvifHelper(private val context: Context) {
 
     private val TAG = "OnvifHelper"
@@ -92,7 +87,7 @@ class OnvifHelper(private val context: Context) {
                     val probes = listOf(
                         probeMessage("dn:NetworkVideoTransmitter"),
                         probeMessage("tdn:NetworkVideoTransmitter"),
-                        probeMessage(""), // empty types — broader
+                        probeMessage(""),
                     ).map { it.toByteArray(Charsets.UTF_8) }
 
                     repeat(4) {
@@ -156,7 +151,7 @@ class OnvifHelper(private val context: Context) {
             .filter { it.startsWith("http") }
 
         val primary = urls.firstOrNull()
-            ?: sourceIp?.let { "http://$it/onvif/device_service" }
+            ?: sourceIp?.let { "http://$it:8899/onvif/device_service" }
             ?: return null
 
         val host = try {
@@ -196,6 +191,21 @@ class OnvifHelper(private val context: Context) {
         val serviceUrl: String = ""
     )
 
+    /** Normalize user-entered ONVIF address to device service URL. */
+    fun normalizeOnvifEndpoint(input: String): String {
+        var s = input.trim()
+        if (s.isEmpty()) return s
+        if (!s.startsWith("http://") && !s.startsWith("https://")) {
+            // host or host:8899
+            s = if (s.contains("/")) "http://$s" else "http://$s"
+        }
+        val uri = android.net.Uri.parse(s)
+        val host = uri.host ?: s.removePrefix("http://").removePrefix("https://").substringBefore("/")
+        val port = if (uri.port != -1) uri.port else 8899
+        val path = uri.encodedPath?.takeIf { it.length > 1 } ?: "/onvif/device_service"
+        return "http://$host:$port$path"
+    }
+
     suspend fun getStreamInfo(
         hostOrUrl: String,
         username: String,
@@ -209,15 +219,15 @@ class OnvifHelper(private val context: Context) {
 
         val endpoints = buildList {
             if (hostOrUrl.startsWith("http")) add(hostOrUrl)
+            // Xiongmai / Techage / iCSee default ONVIF port
+            add("http://$hostOnly:8899/onvif/device_service")
             add("http://$hostOnly/onvif/device_service")
             add("http://$hostOnly:80/onvif/device_service")
-            add("http://$hostOnly:8080/onvif/device_service")
             add("http://$hostOnly:8000/onvif/device_service")
-            add("http://$hostOnly:8899/onvif/device_service")
+            add("http://$hostOnly:8080/onvif/device_service")
         }.distinct()
 
         for (endpoint in endpoints) {
-            // 1) library
             try {
                 val device = OnvifDevice.requestDevice(
                     endpoint,
@@ -228,7 +238,6 @@ class OnvifHelper(private val context: Context) {
                     val profiles = device.getProfiles()
                     val profile = profiles.firstOrNull() ?: continue
                     val uri = try {
-                        // try with credentials flag if method exists
                         val m = device.javaClass.methods.firstOrNull {
                             it.name == "getStreamURI" && it.parameterCount == 2
                         }
@@ -238,8 +247,7 @@ class OnvifHelper(private val context: Context) {
                         device.getStreamURI(profile)
                     }
                     if (!uri.isNullOrBlank()) {
-                        val token = profileTokenOf(profile)
-                        return@withContext StreamInfo(uri, token, endpoint)
+                        return@withContext StreamInfo(uri, profileTokenOf(profile), endpoint)
                     }
                 } finally {
                     try {
@@ -251,11 +259,10 @@ class OnvifHelper(private val context: Context) {
                 Log.w(TAG, "Library getStreamInfo failed for $endpoint: ${e.message}")
             }
 
-            // 2) SOAP fallback: GetProfiles + GetStreamUri
-            soapGetStream(endpoint, username, password)?.let { return@withContext it.copy(serviceUrl = endpoint) }
+            soapGetStream(endpoint, username, password)?.let {
+                return@withContext it.copy(serviceUrl = endpoint)
+            }
         }
-
-        // 3) common RTSP path probes (HEAD not possible for RTSP; return best-guess with host)
         null
     }
 
@@ -264,12 +271,7 @@ class OnvifHelper(private val context: Context) {
             val m = profile.javaClass.methods.firstOrNull {
                 it.name.equals("getToken", true) && it.parameterCount == 0
             }
-            (m?.invoke(profile) as? String)?.takeIf { it.isNotBlank() }
-                ?: run {
-                    val f = profile.javaClass.fields.firstOrNull { it.name.equals("token", true) }
-                    (f?.get(profile) as? String)?.takeIf { it.isNotBlank() }
-                }
-                ?: "Profile_1"
+            (m?.invoke(profile) as? String)?.takeIf { it.isNotBlank() } ?: "Profile_1"
         } catch (_: Exception) {
             "Profile_1"
         }
@@ -283,25 +285,17 @@ class OnvifHelper(private val context: Context) {
         try {
             val mediaUrl = resolveMediaService(deviceServiceUrl, username, password)
                 ?: deviceServiceUrl.replace("device_service", "media_service")
-                    .replace("/device", "/media")
 
             val profilesXml = soapPost(
-                mediaUrl,
-                username,
-                password,
+                mediaUrl, username, password,
                 """<trt:GetProfiles xmlns:trt="http://www.onvif.org/ver10/media/wsdl"/>"""
             ) ?: return null
 
-            val token = Regex(
-                """token\s*=\s*["']([^"']+)["']""",
-                RegexOption.IGNORE_CASE
-            ).find(profilesXml)?.groupValues?.getOrNull(1)
-                ?: return null
+            val token = Regex("""token\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+                .find(profilesXml)?.groupValues?.getOrNull(1) ?: return null
 
             val streamXml = soapPost(
-                mediaUrl,
-                username,
-                password,
+                mediaUrl, username, password,
                 """
                 <trt:GetStreamUri xmlns:trt="http://www.onvif.org/ver10/media/wsdl">
                   <trt:StreamSetup>
@@ -315,11 +309,9 @@ class OnvifHelper(private val context: Context) {
                 """.trimIndent()
             ) ?: return null
 
-            val uri = extractTag(streamXml, "Uri")
-                .ifBlank {
-                    Regex("""rtsp://[^\s<"']+""", RegexOption.IGNORE_CASE)
-                        .find(streamXml)?.value.orEmpty()
-                }
+            val uri = extractTag(streamXml, "Uri").ifBlank {
+                Regex("""rtsp://[^\s<"']+""", RegexOption.IGNORE_CASE).find(streamXml)?.value.orEmpty()
+            }
             if (uri.isBlank()) return null
             return StreamInfo(rtspUri = uri, profileToken = token, serviceUrl = deviceServiceUrl)
         } catch (e: Exception) {
@@ -334,12 +326,9 @@ class OnvifHelper(private val context: Context) {
         password: String
     ): String? {
         val xml = soapPost(
-            deviceUrl,
-            username,
-            password,
+            deviceUrl, username, password,
             """<tds:GetCapabilities xmlns:tds="http://www.onvif.org/ver10/device/wsdl"><tds:Category>All</tds:Category></tds:GetCapabilities>"""
         ) ?: return null
-        // XAddr inside Media
         val mediaBlock = Regex(
             """<(?:\w+:)?Media[\s\S]*?</(?:\w+:)?Media>""",
             RegexOption.IGNORE_CASE
@@ -389,7 +378,6 @@ $bodyInner
             .header("Content-Type", "application/soap+xml; charset=utf-8")
 
         if (username.isNotBlank()) {
-            // some cameras want HTTP Digest/Basic in addition
             reqBuilder.header("Authorization", Credentials.basic(username, password))
         }
 
@@ -403,22 +391,22 @@ $bodyInner
         }
     }
 
-    /** Common vendor RTSP templates when ONVIF stream URI fails. */
+    /** Prefer Techage/Xiongmai path-style URLs first. */
     fun guessRtspUrls(host: String, username: String, password: String): List<String> {
-        val auth = if (username.isNotBlank()) {
-            val u = java.net.URLEncoder.encode(username, "UTF-8").replace("+", "%20")
-            val p = java.net.URLEncoder.encode(password, "UTF-8").replace("+", "%20")
-            "$u:$p@"
-        } else ""
+        val u = username.ifBlank { "admin" }
+        val p = password
+        val h = host.trim().substringBefore(":")
         return listOf(
-            "rtsp://$auth$host:554/Streaming/Channels/101",
-            "rtsp://$auth$host:554/Streaming/Channels/1",
-            "rtsp://$auth$host:554/cam/realmonitor?channel=1&subtype=0",
-            "rtsp://$auth$host:554/h264/ch1/main/av_stream",
-            "rtsp://$auth$host:554/stream1",
-            "rtsp://$auth$host:554/live/ch00_0",
-            "rtsp://$auth$host:554/1",
-            "rtsp://$auth$host:554/"
+            Camera.techageRtsp(h, u, p, channel = 1, stream = 0),
+            Camera.techageRtsp(h, u, p, channel = 1, stream = 1),
+            Camera.techageRtspUnderscore(h, u, p, channel = 1, stream = 0),
+            Camera.techageRtspUnderscore(h, u, p, channel = 1, stream = 1),
+            "rtsp://$h:554/user=${u}_password=${p}_channel=1_stream=0.sdp",
+            "rtsp://$h:554/onvif1",
+            "rtsp://$h:554/1",
+            "rtsp://$u:$p@$h:554/Streaming/Channels/101",
+            "rtsp://$u:$p@$h:554/cam/realmonitor?channel=1&subtype=0",
+            "rtsp://$h:554/stream1"
         )
     }
 }
