@@ -59,56 +59,51 @@ fun VlcPlayer(
     var layoutReady by remember { mutableStateOf(false) }
 
     DisposableEffect(camera.id, layoutReady) {
-        if (!layoutReady) {
-            onDispose { }
-            return@DisposableEffect
-        }
+        if (layoutReady) {
+            isLoading = true
+            errorMessage = null
+            try {
+                val plain = camera.getPlainRtspUrl()
+                val media = Media(libVLC, Uri.parse(plain))
+                media.setHWDecoderEnabled(true, false)
+                media.addOption(":network-caching=800")
+                media.addOption(":rtsp-tcp")
+                media.addOption(":rtsp-frame-buffer-size=500000")
+                if (camera.username.isNotBlank()) {
+                    media.addOption(":rtsp-user=${camera.username}")
+                    media.addOption(":rtsp-pwd=${camera.password}")
+                }
+                mediaPlayer.media = media
+                media.release()
 
-        isLoading = true
-        errorMessage = null
-
-        try {
-            // Prefer separate user/pwd options — more reliable than embedding in URL
-            val plain = camera.getPlainRtspUrl()
-            val media = Media(libVLC, Uri.parse(plain))
-            media.setHWDecoderEnabled(true, false)
-            media.addOption(":network-caching=800")
-            media.addOption(":rtsp-tcp")
-            media.addOption(":rtsp-frame-buffer-size=500000")
-            if (camera.username.isNotBlank()) {
-                media.addOption(":rtsp-user=${camera.username}")
-                media.addOption(":rtsp-pwd=${camera.password}")
-            }
-            mediaPlayer.media = media
-            media.release()
-
-            mediaPlayer.setEventListener { event ->
-                when (event.type) {
-                    MediaPlayer.Event.Buffering -> {
-                        isLoading = event.buffering < 100f
-                    }
-                    MediaPlayer.Event.Playing -> {
-                        isLoading = false
-                        errorMessage = null
-                        mediaPlayer.volume = if (isFullScreen) 100 else 0
-                    }
-                    MediaPlayer.Event.EncounteredError -> {
-                        isLoading = false
-                        errorMessage = "Нет видео (RTSP). Проверьте URL и логин/пароль"
-                    }
-                    MediaPlayer.Event.EndReached -> {
-                        try {
-                            mediaPlayer.stop()
-                            mediaPlayer.play()
-                        } catch (_: Exception) {
+                mediaPlayer.setEventListener { event ->
+                    when (event.type) {
+                        MediaPlayer.Event.Buffering -> {
+                            isLoading = event.buffering < 100f
+                        }
+                        MediaPlayer.Event.Playing -> {
+                            isLoading = false
+                            errorMessage = null
+                            mediaPlayer.volume = if (isFullScreen) 100 else 0
+                        }
+                        MediaPlayer.Event.EncounteredError -> {
+                            isLoading = false
+                            errorMessage = "Нет видео (RTSP). Проверьте URL и логин/пароль"
+                        }
+                        MediaPlayer.Event.EndReached -> {
+                            try {
+                                mediaPlayer.stop()
+                                mediaPlayer.play()
+                            } catch (_: Exception) {
+                            }
                         }
                     }
                 }
+                mediaPlayer.play()
+            } catch (e: Exception) {
+                errorMessage = e.message ?: "Ошибка VLC"
+                isLoading = false
             }
-            mediaPlayer.play()
-        } catch (e: Exception) {
-            errorMessage = e.message ?: "Ошибка VLC"
-            isLoading = false
         }
 
         onDispose {
@@ -149,7 +144,7 @@ fun VlcPlayer(
             update = { layout ->
                 try {
                     mediaPlayer.attachViews(layout, null, false, false)
-                    layoutReady = true
+                    if (!layoutReady) layoutReady = true
                 } catch (_: Exception) {
                 }
             },
