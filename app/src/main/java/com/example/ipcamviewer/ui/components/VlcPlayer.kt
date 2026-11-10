@@ -1,6 +1,7 @@
 package com.example.ipcamviewer.ui.components
 
 import android.net.Uri
+import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -26,6 +28,8 @@ import org.videolan.libvlc.Media
 import org.videolan.libvlc.MediaPlayer
 import org.videolan.libvlc.util.VLCVideoLayout
 
+private const val TAG = "VlcPlayer"
+
 @Composable
 fun VlcPlayer(
     camera: Camera,
@@ -35,22 +39,28 @@ fun VlcPlayer(
     val context = LocalContext.current
     var isLoading by remember(camera.id) { mutableStateOf(true) }
     var errorMessage by remember(camera.id) { mutableStateOf<String?>(null) }
+    var attempt by remember(camera.id) { mutableIntStateOf(0) }
+
+    val candidates = remember(camera.id, camera.rtspUrl, camera.username, camera.password) {
+        camera.playCandidates()
+    }
 
     val libVLC = remember {
         LibVLC(
             context.applicationContext,
             arrayListOf(
                 "--rtsp-tcp",
-                "--network-caching=1000",
-                "--live-caching=1000",
-                "--file-caching=1000",
+                "--network-caching=1200",
+                "--live-caching=1200",
+                "--sout-mux-caching=1200",
                 "--clock-jitter=0",
                 "--clock-synchro=0",
                 "--drop-late-frames",
                 "--skip-frames",
                 "--no-audio",
                 "--no-video-title-show",
-                "--avcodec-hw=any"
+                // software first — more compatible with XM H.264/H.265 variants
+                "--avcodec-hw=none"
             )
         )
     }
@@ -58,63 +68,82 @@ fun VlcPlayer(
     val mediaPlayer = remember { MediaPlayer(libVLC) }
     var layoutReady by remember { mutableStateOf(false) }
 
-    DisposableEffect(camera.id, layoutReady) {
-        if (layoutReady) {
-            isLoading = true
-            errorMessage = null
-            try {
-                // Xiongmai/Techage: full URL with path credentials; others: plain + options
-                val playUrl = if (camera.hasPathCredentials()) {
-                    camera.rtspUrl.trim()
-                } else {
-                    camera.getPlainRtspUrl()
-                }
-                val media = Media(libVLC, Uri.parse(playUrl))
-                media.setHWDecoderEnabled(true, false)
-                media.addOption(":network-caching=1000")
-                media.addOption(":rtsp-tcp")
-                media.addOption(":rtsp-frame-buffer-size=500000")
-                if (!camera.hasPathCredentials() && camera.username.isNotBlank()) {
-                    media.addOption(":rtsp-user=${camera.username}")
-                    media.addOption(":rtsp-pwd=${camera.password}")
-                }
-                mediaPlayer.media = media
-                media.release()
+    fun startPlayback(index: Int) {
+        if (index !in candidates.indices) {
+            isLoading = false
+            errorMessage =
+                "Нет видео после ${candidates.size} вариантов.\n" +
+                    "Проверьте IP, пароль и что RTSP включён.\n" +
+                    "Рабочий URL можно вставить вручную (долгий тап → Изменить).\n" +
+                    candidates.firstOrNull().orEmpty()
+            return
+        }
+        val playUrl = candidates[index]
+        Log.i(TAG, "Try[$index]: $playUrl")
+        isLoading = true
+        errorMessage = null
+        try {
+            mediaPlayer.stop()
+            val media = Media(libVLC, Uri.parse(playUrl))
+            media.setHWDecoderEnabled(false, false)
+            media.addOption(":network-caching=1200")
+            media.addOption(":rtsp-tcp")
+            media.addOption(":rtsp-frame-buffer-size=1000000")
+            media.addOption(":no-audio")
+            // Only when credentials are NOT already in the path
+            if (!playUrl.contains("user=") && camera.username.isNotBlank()) {
+                media.addOption(":rtsp-user=${camera.username}")
+                media.addOption(":rtsp-pwd=${camera.password}")
+            }
+            mediaPlayer.media = media
+            media.release()
+            mediaPlayer.play()
+        } catch (e: Exception) {
+            Log.e(TAG, "startPlayback failed", e)
+            attempt = index + 1
+        }
+    }
 
-                mediaPlayer.setEventListener { event ->
-                    when (event.type) {
-                        MediaPlayer.Event.Buffering -> {
-                            isLoading = event.buffering < 100f
-                        }
-                        MediaPlayer.Event.Playing -> {
-                            isLoading = false
-                            errorMessage = null
-                            mediaPlayer.volume = if (isFullScreen) 100 else 0
-                        }
-                        MediaPlayer.Event.EncounteredError -> {
+    DisposableEffect(camera.id, layoutReady, attempt) {
+        if (layoutReady) {
+            mediaPlayer.setEventListener { event ->
+                when (event.type) {
+                    MediaPlayer.Event.Buffering -> {
+                        if (event.buffering < 100f) isLoading = true
+                    }
+                    MediaPlayer.Event.Playing -> {
+                        isLoading = false
+                        errorMessage = null
+                        mediaPlayer.volume = if (isFullScreen) 100 else 0
+                        Log.i(TAG, "Playing: ${candidates.getOrNull(attempt)}")
+                    }
+                    MediaPlayer.Event.EncounteredError -> {
+                        Log.w(TAG, "Error on attempt $attempt")
+                        val next = attempt + 1
+                        if (next < candidates.size) {
+                            attempt = next
+                        } else {
                             isLoading = false
                             errorMessage =
-                                "Нет видео. Для Techage/XMeye: URL вида\n" +
-                                    "rtsp://IP:554/user=admin&password=XXX&channel=1&stream=0.sdp?real_stream"
+                                "Нет видео. Последний URL:\n${candidates.getOrNull(attempt)}\n" +
+                                    "Долгий тап по плитке → изменить URL"
                         }
-                        MediaPlayer.Event.EndReached -> {
-                            try {
-                                mediaPlayer.stop()
-                                mediaPlayer.play()
-                            } catch (_: Exception) {
-                            }
+                    }
+                    MediaPlayer.Event.EndReached -> {
+                        try {
+                            mediaPlayer.stop()
+                            mediaPlayer.play()
+                        } catch (_: Exception) {
                         }
                     }
                 }
-                mediaPlayer.play()
-            } catch (e: Exception) {
-                errorMessage = e.message ?: "Ошибка VLC"
-                isLoading = false
             }
+            startPlayback(attempt)
         }
 
         onDispose {
             try {
+                mediaPlayer.setEventListener(null)
                 mediaPlayer.stop()
                 mediaPlayer.detachViews()
             } catch (_: Exception) {
@@ -170,14 +199,14 @@ fun VlcPlayer(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .padding(8.dp)
-                    .background(Color.Black.copy(alpha = 0.7f))
+                    .background(Color.Black.copy(alpha = 0.75f))
                     .padding(8.dp)
             )
         }
 
         if (!isFullScreen) {
             Text(
-                text = camera.name,
+                text = camera.name + if (attempt > 0) " · try ${attempt + 1}" else "",
                 color = Color.White,
                 style = MaterialTheme.typography.labelMedium,
                 modifier = Modifier

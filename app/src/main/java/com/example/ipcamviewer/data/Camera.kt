@@ -19,16 +19,11 @@ data class Camera(
     val onvifServiceUrl: String = "",
     val playerEngine: PlayerEngine = PlayerEngine.VLC
 ) {
-    /** True if credentials are already embedded in the path (Xiongmai/Techage style). */
     fun hasPathCredentials(): Boolean {
         val path = rtspUrl.lowercase()
         return path.contains("user=") && path.contains("password=")
     }
 
-    /**
-     * URL for players.
-     * Xiongmai/Techage put auth in the path — do not also put user:pass@host.
-     */
     fun getAuthenticatedRtspUrl(): String {
         val base = rtspUrl.trim()
         if (hasPathCredentials()) return base
@@ -51,7 +46,6 @@ data class Camera(
         }
     }
 
-    /** Plain URL without authority credentials (for VLC options). */
     fun getPlainRtspUrl(): String {
         val base = rtspUrl.trim()
         if (hasPathCredentials()) return base
@@ -69,10 +63,51 @@ data class Camera(
         }
     }
 
+    /** Candidate RTSP URLs to try (Techage/XM first). */
+    fun playCandidates(): List<String> {
+        val out = linkedSetOf<String>()
+        val primary = rtspUrl.trim()
+        if (primary.isNotBlank()) out.add(primary)
+
+        val host = onvifHost.ifBlank {
+            try {
+                android.net.Uri.parse(primary).host ?: ""
+            } catch (_: Exception) {
+                ""
+            }
+        }.ifBlank {
+            primary.removePrefix("rtsp://").substringBefore("/").substringBefore(":")
+        }
+
+        if (host.isNotBlank()) {
+            val u = username.ifBlank { "admin" }
+            val p = password
+            // Underscore form — more reliable on Android Uri/VLC
+            out.add(techageRtspUnderscore(host, u, p, 1, 0))
+            out.add(techageRtspUnderscore(host, u, p, 1, 1))
+            out.add(techageRtspUnderscore(host, u, p, 1, 0, withRealStream = false))
+            out.add(techageRtsp(host, u, p, 1, 0))
+            out.add(techageRtsp(host, u, p, 1, 1))
+            out.add("rtsp://$host:554/user=${u}_password=${p}_channel=1_stream=0.sdp")
+            out.add("rtsp://$host:554/onvif1")
+            out.add("rtsp://$host:554/1")
+            if (u.isNotBlank()) {
+                out.add("rtsp://$u:$p@$host:554/1")
+                out.add("rtsp://$u:$p@$host:554/cam/realmonitor?channel=1&subtype=0")
+            }
+        }
+
+        if (!hasPathCredentials() && username.isNotBlank()) {
+            out.add(getAuthenticatedRtspUrl())
+            out.add(getPlainRtspUrl())
+        }
+
+        return out.filter { it.startsWith("rtsp://") }.distinct()
+    }
+
     fun hasPtz(): Boolean = isOnvif && (profileToken.isNotBlank() || onvifHost.isNotBlank())
 
     companion object {
-        /** Techage / XMeye / iCSee (Xiongmai) path-style RTSP. */
         fun techageRtsp(
             host: String,
             username: String = "admin",
@@ -84,9 +119,7 @@ data class Camera(
             val h = host.trim().removePrefix("http://").removePrefix("https://")
                 .substringBefore("/").substringBefore(":")
             val u = username.ifBlank { "admin" }
-            val p = password
-            // Official Techage form + underscore form (older firmware)
-            return "rtsp://$h:$port/user=$u&password=$p&channel=$channel&stream=$stream.sdp?real_stream"
+            return "rtsp://$h:$port/user=$u&password=$password&channel=$channel&stream=$stream.sdp?real_stream"
         }
 
         fun techageRtspUnderscore(
@@ -95,12 +128,15 @@ data class Camera(
             password: String = "",
             channel: Int = 1,
             stream: Int = 0,
-            port: Int = 554
+            port: Int = 554,
+            withRealStream: Boolean = true
         ): String {
             val h = host.trim().removePrefix("http://").removePrefix("https://")
                 .substringBefore("/").substringBefore(":")
             val u = username.ifBlank { "admin" }
-            return "rtsp://$h:$port/user=${u}_password=${password}_channel=${channel}_stream=${stream}.sdp?real_stream"
+            val base =
+                "rtsp://$h:$port/user=${u}_password=${password}_channel=${channel}_stream=${stream}.sdp"
+            return if (withRealStream) "$base?real_stream" else base
         }
     }
 }
