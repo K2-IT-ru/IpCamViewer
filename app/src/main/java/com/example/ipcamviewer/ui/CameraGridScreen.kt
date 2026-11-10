@@ -1,6 +1,7 @@
 package com.example.ipcamviewer.ui
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,7 +51,7 @@ import com.example.ipcamviewer.ui.components.CameraPlayer
 import com.example.ipcamviewer.ui.theme.AppThemeMode
 import com.example.ipcamviewer.viewmodel.MainViewModel
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun CameraGridScreen(
     viewModel: MainViewModel,
@@ -62,6 +63,7 @@ fun CameraGridScreen(
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
     var showAddDialog by remember { mutableStateOf(false) }
     var cameraToDelete by remember { mutableStateOf<Camera?>(null) }
+    var cameraToEdit by remember { mutableStateOf<Camera?>(null) }
     var themeMenu by remember { mutableStateOf(false) }
 
     Scaffold(
@@ -171,7 +173,10 @@ fun CameraGridScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(16f / 9f)
-                            .clickable { onCameraClick(camera) }
+                            .combinedClickable(
+                                onClick = { onCameraClick(camera) },
+                                onLongClick = { cameraToEdit = camera }
+                            )
                     ) {
                         CameraPlayer(
                             camera = camera,
@@ -208,6 +213,17 @@ fun CameraGridScreen(
         )
     }
 
+    cameraToEdit?.let { cam ->
+        EditCameraDialog(
+            camera = cam,
+            onDismiss = { cameraToEdit = null },
+            onSave = { updated ->
+                viewModel.updateCamera(updated)
+                cameraToEdit = null
+            }
+        )
+    }
+
     cameraToDelete?.let { cam ->
         AlertDialog(
             onDismissRequest = { cameraToDelete = null },
@@ -224,6 +240,78 @@ fun CameraGridScreen(
             }
         )
     }
+}
+
+@Composable
+private fun EditCameraDialog(
+    camera: Camera,
+    onDismiss: () -> Unit,
+    onSave: (Camera) -> Unit
+) {
+    var name by remember { mutableStateOf(camera.name) }
+    var url by remember { mutableStateOf(camera.rtspUrl) }
+    var user by remember { mutableStateOf(camera.username) }
+    var pass by remember { mutableStateOf(camera.password) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Изменить камеру") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Вставьте URL, который открывается в VLC на ПК",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Название") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = { url = it },
+                    label = { Text("RTSP URL") },
+                    singleLine = false,
+                    minLines = 2,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = user,
+                    onValueChange = { user = it },
+                    label = { Text("Логин") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = pass,
+                    onValueChange = { pass = it },
+                    label = { Text("Пароль") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onSave(
+                        camera.copy(
+                            name = name.trim().ifBlank { camera.name },
+                            rtspUrl = url.trim(),
+                            username = user.trim(),
+                            password = pass
+                        )
+                    )
+                },
+                enabled = url.isNotBlank()
+            ) { Text("Сохранить") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Отмена") }
+        }
+    )
 }
 
 @Composable
@@ -283,7 +371,7 @@ private fun AddCameraDialog(
                     OutlinedTextField(
                         value = pass,
                         onValueChange = { pass = it },
-                        label = { Text("Пароль") },
+                        label = { Text("Пароль устройства") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -300,7 +388,7 @@ private fun AddCameraDialog(
                         )
                     }
                     Text(
-                        text = "URL: user=&password=&channel=1&stream=$stream.sdp?real_stream",
+                        text = "Формат: .../user=admin_password=XXX_channel=1_stream=$stream.sdp?real_stream",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
