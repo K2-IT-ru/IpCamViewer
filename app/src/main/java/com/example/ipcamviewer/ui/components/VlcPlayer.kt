@@ -45,22 +45,23 @@ fun VlcPlayer(
         camera.playCandidates()
     }
 
+    // H.265 needs hardware MediaCodec; software often shows a single frame
     val libVLC = remember {
         LibVLC(
             context.applicationContext,
             arrayListOf(
                 "--rtsp-tcp",
-                "--network-caching=1200",
-                "--live-caching=1200",
-                "--sout-mux-caching=1200",
+                "--network-caching=2000",
+                "--live-caching=2000",
+                "--file-caching=2000",
                 "--clock-jitter=0",
                 "--clock-synchro=0",
                 "--drop-late-frames",
                 "--skip-frames",
                 "--no-audio",
                 "--no-video-title-show",
-                // software first — more compatible with XM H.264/H.265 variants
-                "--avcodec-hw=none"
+                "--codec=mediacodec_ndk,mediacodec_jni,all",
+                "--avcodec-hw=any"
             )
         )
     }
@@ -72,9 +73,8 @@ fun VlcPlayer(
         if (index !in candidates.indices) {
             isLoading = false
             errorMessage =
-                "Нет видео после ${candidates.size} вариантов.\n" +
-                    "Проверьте IP, пароль и что RTSP включён.\n" +
-                    "Рабочий URL можно вставить вручную (долгий тап → Изменить).\n" +
+                "Нет видео.\nДля Techage H.265 лучше go2rtc→H.264.\n" +
+                    "Настройки: укажите сервер go2rtc и добавьте поток.\n" +
                     candidates.firstOrNull().orEmpty()
             return
         }
@@ -85,12 +85,13 @@ fun VlcPlayer(
         try {
             mediaPlayer.stop()
             val media = Media(libVLC, Uri.parse(playUrl))
-            media.setHWDecoderEnabled(false, false)
-            media.addOption(":network-caching=1200")
+            // force HW path for HEVC when available
+            media.setHWDecoderEnabled(true, true)
+            media.addOption(":network-caching=2000")
             media.addOption(":rtsp-tcp")
-            media.addOption(":rtsp-frame-buffer-size=1000000")
+            media.addOption(":rtsp-frame-buffer-size=2000000")
             media.addOption(":no-audio")
-            // Only when credentials are NOT already in the path
+            media.addOption(":codec=mediacodec_ndk,mediacodec_jni,all")
             if (!playUrl.contains("user=") && camera.username.isNotBlank()) {
                 media.addOption(":rtsp-user=${camera.username}")
                 media.addOption(":rtsp-pwd=${camera.password}")
@@ -125,8 +126,9 @@ fun VlcPlayer(
                         } else {
                             isLoading = false
                             errorMessage =
-                                "Нет видео. Последний URL:\n${candidates.getOrNull(attempt)}\n" +
-                                    "Долгий тап по плитке → изменить URL"
+                                "Нет видео (в т.ч. H.265).\n" +
+                                    "Поставьте go2rtc и добавьте поток H.264.\n" +
+                                    "${candidates.getOrNull(attempt)}"
                         }
                     }
                     MediaPlayer.Event.EndReached -> {
