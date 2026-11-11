@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material3.AlertDialog
@@ -61,7 +62,9 @@ fun CameraGridScreen(
 ) {
     val cameras by viewModel.cameras.collectAsStateWithLifecycle()
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+    val go2rtcBase by viewModel.go2rtcBase.collectAsStateWithLifecycle()
     var showAddDialog by remember { mutableStateOf(false) }
+    var showGo2rtcSettings by remember { mutableStateOf(false) }
     var cameraToDelete by remember { mutableStateOf<Camera?>(null) }
     var cameraToEdit by remember { mutableStateOf<Camera?>(null) }
     var themeMenu by remember { mutableStateOf(false) }
@@ -71,6 +74,9 @@ fun CameraGridScreen(
             TopAppBar(
                 title = { Text("IP Cameras (${cameras.size})") },
                 actions = {
+                    IconButton(onClick = { showGo2rtcSettings = true }) {
+                        Icon(Icons.Default.Settings, contentDescription = "go2rtc")
+                    }
                     Box {
                         IconButton(onClick = { themeMenu = true }) {
                             Icon(Icons.Default.Palette, contentDescription = "Тема")
@@ -144,7 +150,7 @@ fun CameraGridScreen(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = "Нет камер\n+ → Techage / RTSP\n🔍 → ONVIF (вручную :8899)",
+                        text = "Нет камер\n+ → Techage / RTSP / go2rtc\n⚙ → адрес go2rtc (H.265→H.264)",
                         textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -199,8 +205,42 @@ fun CameraGridScreen(
         }
     }
 
+    if (showGo2rtcSettings) {
+        var base by remember(go2rtcBase) { mutableStateOf(go2rtcBase) }
+        AlertDialog(
+            onDismissRequest = { showGo2rtcSettings = false },
+            title = { Text("Сервер go2rtc") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Перекод H.265→H.264 делается на ПК/NAS (go2rtc), не в телефоне.\nУкажите адрес, например:\nhttp://192.168.88.10:1984\nили\nrtsp://192.168.88.10:8554",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    OutlinedTextField(
+                        value = base,
+                        onValueChange = { base = it },
+                        label = { Text("Адрес go2rtc") },
+                        placeholder = { Text("http://192.168.88.10:1984") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.setGo2rtcBase(base)
+                    showGo2rtcSettings = false
+                }) { Text("Сохранить") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showGo2rtcSettings = false }) { Text("Отмена") }
+            }
+        )
+    }
+
     if (showAddDialog) {
         AddCameraDialog(
+            go2rtcConfigured = go2rtcBase.isNotBlank(),
             onDismiss = { showAddDialog = false },
             onConfirmRtsp = { name, url, user, pass ->
                 viewModel.addCamera(name, url, user, pass)
@@ -208,6 +248,10 @@ fun CameraGridScreen(
             },
             onConfirmTechage = { name, host, user, pass, stream ->
                 viewModel.addTechageCamera(name, host, user, pass, channel = 1, stream = stream)
+                showAddDialog = false
+            },
+            onConfirmGo2rtc = { name, streamName ->
+                viewModel.addGo2rtcStream(name, streamName)
                 showAddDialog = false
             }
         )
@@ -259,7 +303,7 @@ private fun EditCameraDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Вставьте URL, который открывается в VLC на ПК",
+                    text = "Для H.265 вставьте URL с go2rtc, например rtsp://IP:8554/cam1",
                     style = MaterialTheme.typography.bodySmall
                 )
                 OutlinedTextField(
@@ -316,33 +360,41 @@ private fun EditCameraDialog(
 
 @Composable
 private fun AddCameraDialog(
+    go2rtcConfigured: Boolean,
     onDismiss: () -> Unit,
     onConfirmRtsp: (name: String, url: String, user: String, pass: String) -> Unit,
-    onConfirmTechage: (name: String, host: String, user: String, pass: String, stream: Int) -> Unit
+    onConfirmTechage: (name: String, host: String, user: String, pass: String, stream: Int) -> Unit,
+    onConfirmGo2rtc: (name: String, streamName: String) -> Unit
 ) {
-    var modeTechage by remember { mutableStateOf(true) }
+    var mode by remember { mutableStateOf(if (go2rtcConfigured) 2 else 0) } // 0 techage, 1 rtsp, 2 go2rtc
     var name by remember { mutableStateOf("") }
     var host by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("rtsp://") }
     var user by remember { mutableStateOf("admin") }
     var pass by remember { mutableStateOf("") }
-    var stream by remember { mutableIntStateOf(0) }
+    var stream by remember { mutableIntStateOf(1) }
+    var streamName by remember { mutableStateOf("cam1") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Добавить камеру") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(
-                        selected = modeTechage,
-                        onClick = { modeTechage = true },
-                        label = { Text("Techage / XMeye") }
+                        selected = mode == 0,
+                        onClick = { mode = 0 },
+                        label = { Text("Techage") }
                     )
                     FilterChip(
-                        selected = !modeTechage,
-                        onClick = { modeTechage = false },
-                        label = { Text("RTSP URL") }
+                        selected = mode == 1,
+                        onClick = { mode = 1 },
+                        label = { Text("RTSP") }
+                    )
+                    FilterChip(
+                        selected = mode == 2,
+                        onClick = { mode = 2 },
+                        label = { Text("go2rtc") }
                     )
                 }
                 OutlinedTextField(
@@ -352,76 +404,100 @@ private fun AddCameraDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                if (modeTechage) {
-                    OutlinedTextField(
-                        value = host,
-                        onValueChange = { host = it },
-                        label = { Text("IP камеры") },
-                        placeholder = { Text("192.168.1.64") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = user,
-                        onValueChange = { user = it },
-                        label = { Text("Логин") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = pass,
-                        onValueChange = { pass = it },
-                        label = { Text("Пароль устройства") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = stream == 0,
-                            onClick = { stream = 0 },
-                            label = { Text("Основной") }
+                when (mode) {
+                    0 -> {
+                        OutlinedTextField(
+                            value = host,
+                            onValueChange = { host = it },
+                            label = { Text("IP камеры") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
                         )
-                        FilterChip(
-                            selected = stream == 1,
-                            onClick = { stream = 1 },
-                            label = { Text("Субпоток") }
+                        OutlinedTextField(
+                            value = user,
+                            onValueChange = { user = it },
+                            label = { Text("Логин") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = pass,
+                            onValueChange = { pass = it },
+                            label = { Text("Пароль") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = stream == 0,
+                                onClick = { stream = 0 },
+                                label = { Text("Основной") }
+                            )
+                            FilterChip(
+                                selected = stream == 1,
+                                onClick = { stream = 1 },
+                                label = { Text("Субпоток") }
+                            )
+                        }
+                        Text(
+                            text = "Прямой H.265 с камеры. Если один кадр — используйте go2rtc.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Text(
-                        text = "Формат: .../user=admin_password=XXX_channel=1_stream=$stream.sdp?real_stream",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                } else {
-                    OutlinedTextField(
-                        value = url,
-                        onValueChange = { url = it },
-                        label = { Text("RTSP URL") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = user,
-                        onValueChange = { user = it },
-                        label = { Text("Логин (если не в URL)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = pass,
-                        onValueChange = { pass = it },
-                        label = { Text("Пароль (если не в URL)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    1 -> {
+                        OutlinedTextField(
+                            value = url,
+                            onValueChange = { url = it },
+                            label = { Text("RTSP URL") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = user,
+                            onValueChange = { user = it },
+                            label = { Text("Логин (если не в URL)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = pass,
+                            onValueChange = { pass = it },
+                            label = { Text("Пароль") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    else -> {
+                        if (!go2rtcConfigured) {
+                            Text(
+                                text = "Сначала ⚙ укажите адрес сервера go2rtc.",
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        OutlinedTextField(
+                            value = streamName,
+                            onValueChange = { streamName = it },
+                            label = { Text("Имя потока в go2rtc") },
+                            placeholder = { Text("cam1") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Text(
+                            text = "Должно совпадать с ключом в go2rtc.yaml (streams: cam1: ...)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         },
         confirmButton = {
             TextButton(
                 onClick = {
-                    if (modeTechage) {
-                        if (host.isNotBlank()) {
+                    when (mode) {
+                        0 -> if (host.isNotBlank()) {
                             onConfirmTechage(
                                 name.ifBlank { host.trim() },
                                 host.trim(),
@@ -430,8 +506,7 @@ private fun AddCameraDialog(
                                 stream
                             )
                         }
-                    } else {
-                        if (url.isNotBlank()) {
+                        1 -> if (url.isNotBlank()) {
                             onConfirmRtsp(
                                 name.ifBlank { "Camera" },
                                 url.trim(),
@@ -439,9 +514,19 @@ private fun AddCameraDialog(
                                 pass
                             )
                         }
+                        else -> if (streamName.isNotBlank() && go2rtcConfigured) {
+                            onConfirmGo2rtc(
+                                name.ifBlank { streamName.trim() },
+                                streamName.trim()
+                            )
+                        }
                     }
                 },
-                enabled = if (modeTechage) host.isNotBlank() else url.isNotBlank()
+                enabled = when (mode) {
+                    0 -> host.isNotBlank()
+                    1 -> url.isNotBlank()
+                    else -> streamName.isNotBlank() && go2rtcConfigured
+                }
             ) { Text("Добавить") }
         },
         dismissButton = {
