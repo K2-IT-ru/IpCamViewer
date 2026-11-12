@@ -13,7 +13,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -32,68 +31,32 @@ import org.videolan.libvlc.util.VLCVideoLayout
 
 private const val TAG = "VlcPlayer"
 
+/**
+ * Same approach as working K2-IT-ru/IpCamera:
+ * LibVLC(--network-caching=600, --rtsp-tcp) + setHWDecoderEnabled(true, false).
+ * Fullscreen uses substream first (main often fails on Techage H.265).
+ */
 @Composable
 fun VlcPlayer(
     camera: Camera,
     modifier: Modifier = Modifier,
     isFullScreen: Boolean = false
 ) {
-    val context = LocalContext.current
     var isLoading by remember(camera.id, isFullScreen) { mutableStateOf(true) }
     var errorMessage by remember(camera.id, isFullScreen) { mutableStateOf<String?>(null) }
-    var hasVideo by remember(camera.id, isFullScreen) { mutableStateOf(false) }
-    var attempt by remember(camera.id, isFullScreen) { mutableIntStateOf(0) }
 
-    val candidates = remember(camera.id, camera.rtspUrl, camera.username, isFullScreen) {
-        camera.playUrlCandidates(isFullScreen)
+    val playUrl = remember(camera.id, camera.rtspUrl, camera.username, isFullScreen) {
+        camera.resolvePlayUrl(isFullScreen)
     }
 
     val holder = remember(camera.id, isFullScreen) { PlayerHolder() }
 
-    // Advance to next URL on timeout (main often fails, sub works)
-    LaunchedEffect(camera.id, isFullScreen, attempt, hasVideo) {
-        if (hasVideo) return@LaunchedEffect
-        delay(if (isFullScreen) 3500L else 2500L)
-        if (!hasVideo && attempt + 1 < candidates.size) {
-            attempt += 1
-        } else if (!hasVideo) {
-            isLoading = false
-        }
+    LaunchedEffect(camera.id, isFullScreen, playUrl) {
+        delay(3000)
+        isLoading = false
     }
 
-    // (Re)start playback when attempt changes
-    LaunchedEffect(camera.id, isFullScreen, attempt) {
-        val player = holder.player ?: return@LaunchedEffect
-        val lib = holder.libVlc ?: return@LaunchedEffect
-        if (attempt !in candidates.indices) return@LaunchedEffect
-        if (hasVideo && attempt == 0) return@LaunchedEffect
-
-        val url = candidates[attempt]
-        Log.i(TAG, "Try[$attempt] fs=$isFullScreen $url")
-        isLoading = true
-        errorMessage = null
-        try {
-            player.stop()
-            val media = Media(lib, Uri.parse(url))
-            media.setHWDecoderEnabled(true, false)
-            media.addOption(":rtsp-tcp")
-            media.addOption(if (isFullScreen) ":network-caching=800" else ":network-caching=300")
-            player.media = media
-            media.release()
-            player.volume = if (isFullScreen) 100 else 0
-            player.play()
-        } catch (e: Exception) {
-            Log.e(TAG, "play failed", e)
-            if (attempt + 1 < candidates.size) {
-                attempt += 1
-            } else {
-                isLoading = false
-                errorMessage = "Нет видео"
-            }
-        }
-    }
-
-    DisposableEffect(camera.id, isFullScreen) {
+    DisposableEffect(camera.id, isFullScreen, playUrl) {
         onDispose { holder.release() }
     }
 
@@ -105,31 +68,30 @@ fun VlcPlayer(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
                 holder.release()
-                hasVideo = false
                 isLoading = true
                 errorMessage = null
-                attempt = 0
                 val libVlc = SharedLibVlc.get(ctx)
                 val player = MediaPlayer(libVlc)
                 val layout = VLCVideoLayout(ctx)
                 try {
                     player.attachViews(layout, null, false, false)
+                    val media = Media(libVlc, Uri.parse(playUrl))
+                    media.setHWDecoderEnabled(true, false)
+                    media.addOption(":network-caching=600")
+                    media.addOption(":rtsp-tcp")
+                    player.media = media
+                    media.release()
+                    player.volume = if (isFullScreen) 100 else 0
                     player.setEventListener { event ->
                         when (event.type) {
-                            MediaPlayer.Event.Playing,
-                            MediaPlayer.Event.Vout -> {
-                                hasVideo = true
+                            MediaPlayer.Event.Playing -> {
                                 isLoading = false
                                 errorMessage = null
                             }
                             MediaPlayer.Event.EncounteredError -> {
-                                Log.e(TAG, "Error attempt=$attempt")
-                                if (attempt + 1 < candidates.size) {
-                                    attempt += 1
-                                } else {
-                                    isLoading = false
-                                    errorMessage = "Нет видео"
-                                }
+                                isLoading = false
+                                errorMessage = "Ошибка потока"
+                                Log.e(TAG, "Error url=$playUrl")
                             }
                             MediaPlayer.Event.EndReached -> {
                                 try {
@@ -140,26 +102,14 @@ fun VlcPlayer(
                             }
                         }
                     }
-                    // First play kicked by LaunchedEffect(attempt=0)
-                    if (candidates.isNotEmpty()) {
-                        val url = candidates[0]
-                        val media = Media(libVlc, Uri.parse(url))
-                        media.setHWDecoderEnabled(true, false)
-                        media.addOption(":rtsp-tcp")
-                        media.addOption(if (isFullScreen) ":network-caching=800" else ":network-caching=300")
-                        player.media = media
-                        media.release()
-                        player.volume = if (isFullScreen) 100 else 0
-                        player.play()
-                        Log.i(TAG, "Play[0] fs=$isFullScreen $url")
-                    }
+                    player.play()
+                    Log.i(TAG, "Play fs=$isFullScreen url=$playUrl")
                 } catch (e: Exception) {
                     Log.e(TAG, "factory failed", e)
                     errorMessage = e.message
                     isLoading = false
                 }
                 holder.player = player
-                holder.libVlc = libVlc
                 layout
             }
         )
@@ -195,22 +145,12 @@ fun VlcPlayer(
                     .background(Color.Black.copy(alpha = 0.5f))
                     .padding(horizontal = 6.dp, vertical = 2.dp)
             )
-        } else if (hasVideo && attempt > 0) {
-            Text(
-                text = "субпоток",
-                color = Color.White.copy(alpha = 0.7f),
-                style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(8.dp)
-            )
         }
     }
 }
 
 private class PlayerHolder {
     var player: MediaPlayer? = null
-    var libVlc: LibVLC? = null
 
     fun release() {
         try {
@@ -230,6 +170,5 @@ private class PlayerHolder {
         } catch (_: Exception) {
         }
         player = null
-        libVlc = null
     }
 }

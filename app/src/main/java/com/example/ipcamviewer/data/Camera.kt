@@ -46,17 +46,19 @@ data class Camera(
         }
     }
 
-    /** stream=0 main, stream=1 sub (Techage/XM). */
+    /** Replace stream index in Techage/XM style URLs. */
     fun urlForStreamIndex(stream: Int): String {
         val base = rtspUrl.trim()
         if (base.isEmpty()) return base
         var out = base
-        // Use [0-9] to avoid Kotlin string escape issues with \d
-        out = out.replace(Regex("([?&_]stream=)[0-9]+"), "$1$stream")
-        out = out.replace(Regex("(stream=)[0-9]+(\.sdp)"), "$1$stream$2")
-        out = out.replace(Regex("(subtype=)[0-9]+"), "$1$stream")
-        val chMain = if (stream == 0) "01" else "02"
-        out = out.replace(Regex("/Channels/([0-9])0[12]"), "/Channels/$1$chMain")
+        out = out.replace("_stream=0", "_stream=$stream")
+        out = out.replace("_stream=1", "_stream=$stream")
+        out = out.replace("stream=0.sdp", "stream=$stream.sdp")
+        out = out.replace("stream=1.sdp", "stream=$stream.sdp")
+        out = out.replace("&stream=0", "&stream=$stream")
+        out = out.replace("&stream=1", "&stream=$stream")
+        out = out.replace("subtype=0", "subtype=$stream")
+        out = out.replace("subtype=1", "subtype=$stream")
         return out
     }
 
@@ -70,43 +72,32 @@ data class Camera(
         }
     }
 
+    /** Grid: substream. */
     fun previewUrl(): String = finalizeUrl(urlForStreamIndex(1))
 
+    /** Fullscreen: prefer sub if main is unreliable; main first in candidates. */
     fun mainStreamUrl(): String = finalizeUrl(urlForStreamIndex(0))
 
     fun playUrlCandidates(fullScreen: Boolean): List<String> {
         val main = mainStreamUrl()
         val sub = previewUrl()
         val raw = finalizeUrl(rtspUrl.trim())
-        val list = linkedSetOf<String>()
+        val list = ArrayList<String>()
         if (fullScreen) {
-            list.add(main)
-            if (sub != main) list.add(sub)
-            if (raw.isNotBlank()) list.add(raw)
-            hostHint()?.let { h ->
-                val u = username.ifBlank { "admin" }
-                list.add(techageRtspUnderscore(h, u, password, 1, 0))
-                list.add(techageRtsp(h, u, password, 1, 0))
-                list.add(techageRtspUnderscore(h, u, password, 1, 1))
-            }
+            // Prefer sub first — user reports main often fails on Techage
+            if (sub.isNotBlank()) list.add(sub)
+            if (main.isNotBlank() && main != sub) list.add(main)
+            if (raw.isNotBlank() && raw != sub && raw != main) list.add(raw)
         } else {
-            list.add(sub)
+            if (sub.isNotBlank()) list.add(sub)
             if (raw.isNotBlank() && raw != sub) list.add(raw)
         }
         return list.filter { it.startsWith("rtsp://") }.distinct()
     }
 
-    private fun hostHint(): String? {
-        onvifHost.trim().takeIf { it.isNotEmpty() }?.let { return it.substringBefore(":") }
-        return try {
-            android.net.Uri.parse(rtspUrl).host
-        } catch (_: Exception) {
-            null
-        }
+    fun resolvePlayUrl(fullScreen: Boolean): String {
+        return playUrlCandidates(fullScreen).firstOrNull() ?: rtspUrl.trim()
     }
-
-    fun resolvePlayUrl(fullScreen: Boolean): String =
-        playUrlCandidates(fullScreen).firstOrNull() ?: rtspUrl.trim()
 
     fun hasPtz(): Boolean = isOnvif && (profileToken.isNotBlank() || onvifHost.isNotBlank())
 
