@@ -11,6 +11,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -18,10 +19,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.ipcamviewer.data.Camera
+import kotlinx.coroutines.delay
 import org.videolan.libvlc.LibVLC
 import org.videolan.libvlc.Media
 import org.videolan.libvlc.MediaPlayer
@@ -29,37 +30,32 @@ import org.videolan.libvlc.util.VLCVideoLayout
 
 private const val TAG = "VlcPlayer"
 
-/**
- * Playback aligned with working K2-IT-ru/IpCamera (DeepSeek):
- * LibVLC(--network-caching=600, --rtsp-tcp) + setHWDecoderEnabled(true, false).
- */
 @Composable
 fun VlcPlayer(
     camera: Camera,
     modifier: Modifier = Modifier,
     isFullScreen: Boolean = false
 ) {
-    val context = LocalContext.current
-    var isLoading by remember(camera.id, camera.rtspUrl) { mutableStateOf(true) }
-    var errorMessage by remember(camera.id, camera.rtspUrl) { mutableStateOf<String?>(null) }
+    var isLoading by remember(camera.id, isFullScreen) { mutableStateOf(true) }
+    var errorMessage by remember(camera.id, isFullScreen) { mutableStateOf<String?>(null) }
+    var hasVideo by remember(camera.id, isFullScreen) { mutableStateOf(false) }
 
-    // Prefer URL as stored (same as IpCamera). Fallback for plain path without credentials in URL.
-    val playUrl = remember(camera.id, camera.rtspUrl, camera.username, camera.password) {
-        val raw = camera.rtspUrl.trim()
-        when {
-            raw.isBlank() -> raw
-            raw.contains("user=") || raw.contains("@") -> raw
-            camera.username.isNotBlank() -> camera.getAuthenticatedRtspUrl()
-            else -> raw
+    val playUrl = remember(camera.id, camera.rtspUrl, camera.username, isFullScreen) {
+        camera.resolvePlayUrl(isFullScreen)
+    }
+
+    val holder = remember(camera.id, isFullScreen) { PlayerHolder() }
+
+    // Hide spinner if Playing/Vout never arrives but stream is alive
+    LaunchedEffect(camera.id, isFullScreen, playUrl) {
+        delay(2500)
+        if (!hasVideo) {
+            isLoading = false
         }
     }
 
-    val holder = remember(camera.id) { PlayerHolder() }
-
-    DisposableEffect(camera.id, playUrl) {
-        onDispose {
-            holder.release()
-        }
+    DisposableEffect(camera.id, isFullScreen, playUrl) {
+        onDispose { holder.release() }
     }
 
     Box(
@@ -70,6 +66,9 @@ fun VlcPlayer(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
                 holder.release()
+                isLoading = true
+                errorMessage = null
+                hasVideo = false
                 val libVlc = LibVLC(
                     ctx.applicationContext,
                     arrayListOf(
@@ -88,17 +87,22 @@ fun VlcPlayer(
                     player.setEventListener { event ->
                         when (event.type) {
                             MediaPlayer.Event.Buffering -> {
-                                if (event.buffering < 100f) isLoading = true
+                                if (event.buffering >= 100f && hasVideo) {
+                                    isLoading = false
+                                }
                             }
-                            MediaPlayer.Event.Playing -> {
+                            MediaPlayer.Event.Playing,
+                            MediaPlayer.Event.Vout,
+                            MediaPlayer.Event.ESSelected -> {
+                                hasVideo = true
                                 isLoading = false
                                 errorMessage = null
                                 player.volume = if (isFullScreen) 100 else 0
                             }
                             MediaPlayer.Event.EncounteredError -> {
                                 isLoading = false
-                                errorMessage = "Ошибка потока\n$playUrl"
-                                Log.e(TAG, "EncounteredError: $playUrl")
+                                errorMessage = "Ошибка потока"
+                                Log.e(TAG, "Error: $playUrl")
                             }
                             MediaPlayer.Event.EndReached -> {
                                 try {
@@ -110,7 +114,7 @@ fun VlcPlayer(
                         }
                     }
                     player.play()
-                    Log.i(TAG, "Play: $playUrl")
+                    Log.i(TAG, "Play fs=$isFullScreen url=$playUrl")
                 } catch (e: Exception) {
                     Log.e(TAG, "factory failed", e)
                     errorMessage = e.message
@@ -119,8 +123,7 @@ fun VlcPlayer(
                 holder.libVlc = libVlc
                 holder.player = player
                 layout
-            },
-            update = { /* keep same player for this factory instance */ }
+            }
         )
 
         if (isLoading && errorMessage == null) {

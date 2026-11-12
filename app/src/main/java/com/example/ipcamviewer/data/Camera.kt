@@ -46,63 +46,36 @@ data class Camera(
         }
     }
 
-    fun getPlainRtspUrl(): String {
+    /** stream=0 main, stream=1 sub (Techage/XM). */
+    fun urlForStreamIndex(stream: Int): String {
         val base = rtspUrl.trim()
-        if (hasPathCredentials()) return base
-        return try {
-            val uri = android.net.Uri.parse(base)
-            if (uri.userInfo != null) {
-                val host = uri.host ?: return base
-                val port = if (uri.port != -1) ":${uri.port}" else ""
-                val path = uri.encodedPath ?: ""
-                val query = uri.encodedQuery?.let { "?$it" } ?: ""
-                "rtsp://$host$port$path$query"
-            } else base
-        } catch (_: Exception) {
-            base
-        }
+        if (base.isEmpty()) return base
+        var out = base
+        out = out.replace(Regex("([?&]stream=)\\d+"), "$1$stream")
+        out = out.replace(Regex("(stream=)\\d+(\\.sdp)"), "$1$stream$2")
+        out = out.replace(Regex("(_stream=)\\d+"), "$1$stream")
+        // subtype=0 main / 1 sub (Dahua-style)
+        out = out.replace(Regex("(subtype=)\\d+"), "$1$stream")
+        return out
     }
 
-    /** Candidate RTSP URLs to try (Techage/XM first). */
-    fun playCandidates(): List<String> {
-        val out = linkedSetOf<String>()
-        val primary = rtspUrl.trim()
-        if (primary.isNotBlank()) out.add(primary)
+    /** Grid preview — substream when possible. */
+    fun previewUrl(): String = urlForStreamIndex(1)
 
-        val host = onvifHost.ifBlank {
-            try {
-                android.net.Uri.parse(primary).host ?: ""
-            } catch (_: Exception) {
-                ""
+    /** Full screen — main stream when possible. */
+    fun mainStreamUrl(): String = urlForStreamIndex(0)
+
+    fun resolvePlayUrl(fullScreen: Boolean): String {
+        val preferred = if (fullScreen) mainStreamUrl() else previewUrl()
+        return when {
+            preferred.isBlank() -> rtspUrl.trim()
+            preferred.contains("user=") || preferred.contains("@") -> preferred
+            username.isNotBlank() -> {
+                // rebuild auth on preferred if needed
+                copy(rtspUrl = preferred).getAuthenticatedRtspUrl()
             }
-        }.ifBlank {
-            primary.removePrefix("rtsp://").substringBefore("/").substringBefore(":")
+            else -> preferred
         }
-
-        if (host.isNotBlank()) {
-            val u = username.ifBlank { "admin" }
-            val p = password
-            // Underscore form — more reliable on Android Uri/VLC
-            out.add(techageRtspUnderscore(host, u, p, 1, 0))
-            out.add(techageRtspUnderscore(host, u, p, 1, 1))
-            out.add(techageRtspUnderscore(host, u, p, 1, 0, withRealStream = false))
-            out.add(techageRtsp(host, u, p, 1, 0))
-            out.add(techageRtsp(host, u, p, 1, 1))
-            out.add("rtsp://$host:554/user=${u}_password=${p}_channel=1_stream=0.sdp")
-            out.add("rtsp://$host:554/onvif1")
-            out.add("rtsp://$host:554/1")
-            if (u.isNotBlank()) {
-                out.add("rtsp://$u:$p@$host:554/1")
-                out.add("rtsp://$u:$p@$host:554/cam/realmonitor?channel=1&subtype=0")
-            }
-        }
-
-        if (!hasPathCredentials() && username.isNotBlank()) {
-            out.add(getAuthenticatedRtspUrl())
-            out.add(getPlainRtspUrl())
-        }
-
-        return out.filter { it.startsWith("rtsp://") }.distinct()
     }
 
     fun hasPtz(): Boolean = isOnvif && (profileToken.isNotBlank() || onvifHost.isNotBlank())
