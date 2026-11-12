@@ -19,11 +19,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.ipcamviewer.data.Camera
 import kotlinx.coroutines.delay
-import org.videolan.libvlc.LibVLC
 import org.videolan.libvlc.Media
 import org.videolan.libvlc.MediaPlayer
 import org.videolan.libvlc.util.VLCVideoLayout
@@ -36,6 +36,7 @@ fun VlcPlayer(
     modifier: Modifier = Modifier,
     isFullScreen: Boolean = false
 ) {
+    val context = LocalContext.current
     var isLoading by remember(camera.id, isFullScreen) { mutableStateOf(true) }
     var errorMessage by remember(camera.id, isFullScreen) { mutableStateOf<String?>(null) }
     var hasVideo by remember(camera.id, isFullScreen) { mutableStateOf(false) }
@@ -46,12 +47,9 @@ fun VlcPlayer(
 
     val holder = remember(camera.id, isFullScreen) { PlayerHolder() }
 
-    // Hide spinner if Playing/Vout never arrives but stream is alive
     LaunchedEffect(camera.id, isFullScreen, playUrl) {
-        delay(2500)
-        if (!hasVideo) {
-            isLoading = false
-        }
+        delay(2000)
+        if (!hasVideo) isLoading = false
     }
 
     DisposableEffect(camera.id, isFullScreen, playUrl) {
@@ -69,35 +67,33 @@ fun VlcPlayer(
                 isLoading = true
                 errorMessage = null
                 hasVideo = false
-                val libVlc = LibVLC(
-                    ctx.applicationContext,
-                    arrayListOf(
-                        "--network-caching=600",
-                        "--rtsp-tcp"
-                    )
-                )
+                val libVlc = SharedLibVlc.get(ctx)
                 val player = MediaPlayer(libVlc)
                 val layout = VLCVideoLayout(ctx)
                 try {
                     player.attachViews(layout, null, false, false)
                     val media = Media(libVlc, Uri.parse(playUrl))
                     media.setHWDecoderEnabled(true, false)
+                    if (!isFullScreen) {
+                        // Lighter decode for grid tiles
+                        media.addOption(":network-caching=300")
+                        media.addOption(":clock-jitter=0")
+                        media.addOption(":clock-synchro=0")
+                    } else {
+                        media.addOption(":network-caching=600")
+                    }
+                    media.addOption(":rtsp-tcp")
                     player.media = media
                     media.release()
+                    player.volume = if (isFullScreen) 100 else 0
                     player.setEventListener { event ->
                         when (event.type) {
-                            MediaPlayer.Event.Buffering -> {
-                                if (event.buffering >= 100f && hasVideo) {
-                                    isLoading = false
-                                }
-                            }
                             MediaPlayer.Event.Playing,
                             MediaPlayer.Event.Vout,
                             MediaPlayer.Event.ESSelected -> {
                                 hasVideo = true
                                 isLoading = false
                                 errorMessage = null
-                                player.volume = if (isFullScreen) 100 else 0
                             }
                             MediaPlayer.Event.EncounteredError -> {
                                 isLoading = false
@@ -120,14 +116,16 @@ fun VlcPlayer(
                     errorMessage = e.message
                     isLoading = false
                 }
-                holder.libVlc = libVlc
                 holder.player = player
                 layout
             }
         )
 
         if (isLoading && errorMessage == null) {
-            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+            CircularProgressIndicator(
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(8.dp)
+            )
         }
 
         errorMessage?.let { msg ->
@@ -159,7 +157,6 @@ fun VlcPlayer(
 }
 
 private class PlayerHolder {
-    var libVlc: LibVLC? = null
     var player: MediaPlayer? = null
 
     fun release() {
@@ -179,11 +176,7 @@ private class PlayerHolder {
             player?.release()
         } catch (_: Exception) {
         }
-        try {
-            libVlc?.release()
-        } catch (_: Exception) {
-        }
         player = null
-        libVlc = null
+        // Do not release SharedLibVlc
     }
 }

@@ -11,19 +11,33 @@ import kotlinx.coroutines.flow.map
 private val Context.themeDataStore by preferencesDataStore("theme_prefs")
 
 class ThemePreferences(private val context: Context) {
-    private val KEY = stringPreferencesKey("app_theme_mode")
+    private val THEME_KEY = stringPreferencesKey("app_theme_mode")
+    private val LAYOUT_KEY = stringPreferencesKey("layout_mode")
 
     val themeMode: Flow<AppThemeMode> = context.themeDataStore.data.map { prefs ->
-        when (prefs[KEY]) {
+        when (prefs[THEME_KEY]) {
             "SYSTEM" -> AppThemeMode.SYSTEM
             "TERMINAL" -> AppThemeMode.TERMINAL
             else -> AppThemeMode.DARK
         }
     }
 
+    val layoutMode: Flow<LayoutMode> = context.themeDataStore.data.map { prefs ->
+        when (prefs[LAYOUT_KEY]) {
+            "COLUMN3" -> LayoutMode.COLUMN3
+            else -> LayoutMode.GRID
+        }
+    }
+
     suspend fun setThemeMode(mode: AppThemeMode) {
         context.themeDataStore.edit { prefs ->
-            prefs[KEY] = mode.name
+            prefs[THEME_KEY] = mode.name
+        }
+    }
+
+    suspend fun setLayoutMode(mode: LayoutMode) {
+        context.themeDataStore.edit { prefs ->
+            prefs[LAYOUT_KEY] = mode.name
         }
     }
 }
