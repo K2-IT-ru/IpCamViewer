@@ -13,13 +13,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.ipcamviewer.data.Camera
@@ -31,22 +31,50 @@ import org.videolan.libvlc.util.VLCVideoLayout
 
 private const val TAG = "VlcPlayer"
 
+/**
+ * Simple VLC player (IpCamera-style).
+ * [active]=false stops and releases RTSP so the same camera can open in fullscreen.
+ */
 @Composable
 fun VlcPlayer(
     camera: Camera,
     modifier: Modifier = Modifier,
     isFullScreen: Boolean = false,
+    active: Boolean = true,
     playerGeneration: Int = 0
 ) {
-    var isLoading by remember(camera.id, isFullScreen, playerGeneration) { mutableStateOf(true) }
-    var errorMessage by remember(camera.id, isFullScreen, playerGeneration) { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    var isLoading by remember(camera.id, isFullScreen, playerGeneration, active) {
+        mutableStateOf(active)
+    }
+    var errorMessage by remember(camera.id, isFullScreen, playerGeneration) {
+        mutableStateOf<String?>(null)
+    }
 
-    val playUrl = remember(camera.id, camera.rtspUrl, camera.username, isFullScreen) {
+    val playUrl = remember(camera.id, camera.rtspUrl, camera.username, camera.isOnvif, isFullScreen) {
         camera.resolvePlayUrl(isFullScreen)
     }
 
-    LaunchedEffect(camera.id, isFullScreen, playUrl, playerGeneration) {
-        delay(4000)
+    val holder = remember(camera.id, isFullScreen) { PlayerHolder() }
+
+    // Start / stop when active or URL changes
+    DisposableEffect(camera.id, isFullScreen, playUrl, active, playerGeneration) {
+        if (!active) {
+            holder.releasePlayerOnly()
+            isLoading = false
+            onDispose { }
+        } else {
+            isLoading = true
+            errorMessage = null
+            onDispose {
+                holder.releasePlayerOnly()
+            }
+        }
+    }
+
+    LaunchedEffect(camera.id, isFullScreen, playUrl, active, playerGeneration) {
+        if (!active) return@LaunchedEffect
+        delay(3500)
         isLoading = false
     }
 
@@ -54,21 +82,11 @@ fun VlcPlayer(
         modifier = modifier.background(Color.Black),
         contentAlignment = Alignment.Center
     ) {
-        // key forces full destroy/create of native player when generation changes
-        key(camera.id, isFullScreen, playerGeneration, playUrl) {
-            val holder = remember { PlayerHolder() }
-
-            DisposableEffect(Unit) {
-                onDispose { holder.releaseAll() }
-            }
-
+        if (active) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
-                    holder.releaseAll()
-                    isLoading = true
-                    errorMessage = null
-
+                    holder.releasePlayerOnly()
                     val libVlc = LibVLC(
                         ctx.applicationContext,
                         arrayListOf("--network-caching=600", "--rtsp-tcp")
@@ -103,7 +121,7 @@ fun VlcPlayer(
                             }
                         }
                         player.play()
-                        Log.i(TAG, "Play gen=$playerGeneration fs=$isFullScreen url=$playUrl")
+                        Log.i(TAG, "Play fs=$isFullScreen url=$playUrl")
                     } catch (e: Exception) {
                         Log.e(TAG, "factory failed", e)
                         errorMessage = e.message
@@ -112,11 +130,12 @@ fun VlcPlayer(
                     holder.libVlc = libVlc
                     holder.player = player
                     layout
-                }
+                },
+                update = { /* keep */ }
             )
         }
 
-        if (isLoading && errorMessage == null) {
+        if (active && isLoading && errorMessage == null) {
             CircularProgressIndicator(
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(8.dp)
@@ -142,7 +161,7 @@ private class PlayerHolder {
     var player: MediaPlayer? = null
     var libVlc: LibVLC? = null
 
-    fun releaseAll() {
+    fun releasePlayerOnly() {
         try {
             player?.setEventListener(null)
         } catch (_: Exception) {

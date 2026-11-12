@@ -45,6 +45,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -62,6 +63,7 @@ import com.example.ipcamviewer.data.LayoutMode
 import com.example.ipcamviewer.ui.components.CameraPlayer
 import com.example.ipcamviewer.ui.theme.AppThemeMode
 import com.example.ipcamviewer.viewmodel.MainViewModel
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -78,8 +80,9 @@ fun CameraGridScreen(
     var cameraToEdit by remember { mutableStateOf<Camera?>(null) }
     var themeMenu by remember { mutableStateOf(false) }
 
-    // Fullscreen is an overlay — grid is NOT under NavHost, so players remount cleanly
     var fullScreenCamera by remember { mutableStateOf<Camera?>(null) }
+    // Grid players only run when not in fullscreen (releases RTSP before FS opens)
+    var gridPlayersActive by remember { mutableStateOf(true) }
     var playerGeneration by remember { mutableIntStateOf(0) }
 
     val activity = LocalContext.current as? Activity
@@ -90,17 +93,26 @@ fun CameraGridScreen(
         onDispose { }
     }
 
+    // When leaving fullscreen: wait for RTSP teardown, then re-enable grid players
+    LaunchedEffect(fullScreenCamera) {
+        if (fullScreenCamera == null) {
+            gridPlayersActive = false
+            delay(400)
+            playerGeneration += 1
+            gridPlayersActive = true
+        } else {
+            gridPlayersActive = false
+        }
+    }
+
     if (fullScreenCamera != null) {
+        val cam = fullScreenCamera!!
         BackHandler {
             fullScreenCamera = null
-            playerGeneration += 1
         }
         FullScreenCameraScreen(
-            camera = fullScreenCamera!!,
-            onBack = {
-                fullScreenCamera = null
-                playerGeneration += 1
-            }
+            camera = cam,
+            onBack = { fullScreenCamera = null }
         )
         return
     }
@@ -165,27 +177,6 @@ fun CameraGridScreen(
                                     themeMenu = false
                                 }
                             )
-                            DropdownMenuItem(
-                                text = {
-                                    Text(if (layoutMode == LayoutMode.GRID) "● Плитки" else "Плитки")
-                                },
-                                onClick = {
-                                    viewModel.setLayoutMode(LayoutMode.GRID)
-                                    themeMenu = false
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        if (layoutMode == LayoutMode.COLUMN3) "● 3 по вертикали"
-                                        else "3 по вертикали"
-                                    )
-                                },
-                                onClick = {
-                                    viewModel.setLayoutMode(LayoutMode.COLUMN3)
-                                    themeMenu = false
-                                }
-                            )
                         }
                     }
                     IconButton(onClick = onOpenWireGuard) {
@@ -241,7 +232,7 @@ fun CameraGridScreen(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
-                items(cameras, key = { "${it.id}-$playerGeneration" }) { camera ->
+                items(cameras, key = { it.id }) { camera ->
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -255,6 +246,7 @@ fun CameraGridScreen(
                             camera = camera,
                             modifier = Modifier.fillMaxSize(),
                             isFullScreen = false,
+                            active = gridPlayersActive,
                             playerGeneration = playerGeneration
                         )
                         IconButton(
@@ -287,7 +279,7 @@ fun CameraGridScreen(
                     .fillMaxSize()
                     .padding(padding)
             ) {
-                items(cameras, key = { "${it.id}-$playerGeneration" }) { camera ->
+                items(cameras, key = { it.id }) { camera ->
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -301,6 +293,7 @@ fun CameraGridScreen(
                             camera = camera,
                             modifier = Modifier.fillMaxSize(),
                             isFullScreen = false,
+                            active = gridPlayersActive,
                             playerGeneration = playerGeneration
                         )
                         IconButton(

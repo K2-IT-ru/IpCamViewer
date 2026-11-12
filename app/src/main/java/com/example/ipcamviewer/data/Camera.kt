@@ -46,22 +46,6 @@ data class Camera(
         }
     }
 
-    /** Replace stream index in Techage/XM style URLs. */
-    fun urlForStreamIndex(stream: Int): String {
-        val base = rtspUrl.trim()
-        if (base.isEmpty()) return base
-        var out = base
-        out = out.replace("_stream=0", "_stream=$stream")
-        out = out.replace("_stream=1", "_stream=$stream")
-        out = out.replace("stream=0.sdp", "stream=$stream.sdp")
-        out = out.replace("stream=1.sdp", "stream=$stream.sdp")
-        out = out.replace("&stream=0", "&stream=$stream")
-        out = out.replace("&stream=1", "&stream=$stream")
-        out = out.replace("subtype=0", "subtype=$stream")
-        out = out.replace("subtype=1", "subtype=$stream")
-        return out
-    }
-
     private fun finalizeUrl(url: String): String {
         val u = url.trim()
         if (u.isEmpty()) return u
@@ -72,31 +56,44 @@ data class Camera(
         }
     }
 
-    /** Grid: substream. */
-    fun previewUrl(): String = finalizeUrl(urlForStreamIndex(1))
-
-    /** Fullscreen: prefer sub if main is unreliable; main first in candidates. */
-    fun mainStreamUrl(): String = finalizeUrl(urlForStreamIndex(0))
-
-    fun playUrlCandidates(fullScreen: Boolean): List<String> {
-        val main = mainStreamUrl()
-        val sub = previewUrl()
-        val raw = finalizeUrl(rtspUrl.trim())
-        val list = ArrayList<String>()
-        if (fullScreen) {
-            // Prefer sub first — user reports main often fails on Techage
-            if (sub.isNotBlank()) list.add(sub)
-            if (main.isNotBlank() && main != sub) list.add(main)
-            if (raw.isNotBlank() && raw != sub && raw != main) list.add(raw)
-        } else {
-            if (sub.isNotBlank()) list.add(sub)
-            if (raw.isNotBlank() && raw != sub) list.add(raw)
-        }
-        return list.filter { it.startsWith("rtsp://") }.distinct()
+    private fun hasTechageMarkers(): Boolean {
+        val u = rtspUrl.lowercase()
+        return u.contains("_stream=") ||
+            u.contains("stream=0") ||
+            u.contains("stream=1") ||
+            u.contains("channel=")
     }
 
+    /** stream index only for Techage/XM style URLs — never for pure ONVIF URIs. */
+    fun urlForStreamIndex(stream: Int): String {
+        val base = rtspUrl.trim()
+        if (base.isEmpty() || isOnvif || !hasTechageMarkers()) return base
+        var out = base
+        out = out.replace("_stream=0", "_stream=$stream")
+        out = out.replace("_stream=1", "_stream=$stream")
+        out = out.replace("stream=0.sdp", "stream=$stream.sdp")
+        out = out.replace("stream=1.sdp", "stream=$stream.sdp")
+        out = out.replace("&stream=0", "&stream=$stream")
+        out = out.replace("&stream=1", "&stream=$stream")
+        return out
+    }
+
+    /**
+     * Playback URL.
+     * ONVIF: always the URI from GetStreamUri (do not rewrite).
+     * Techage: grid → sub (1), fullscreen → main (0).
+     */
     fun resolvePlayUrl(fullScreen: Boolean): String {
-        return playUrlCandidates(fullScreen).firstOrNull() ?: rtspUrl.trim()
+        val raw = finalizeUrl(rtspUrl.trim())
+        if (raw.isEmpty()) return raw
+
+        // Critical: ONVIF URLs must not be rewritten — subtype/stream hacks break them
+        if (isOnvif || !hasTechageMarkers()) {
+            return raw
+        }
+
+        val stream = if (fullScreen) 0 else 1
+        return finalizeUrl(urlForStreamIndex(stream))
     }
 
     fun hasPtz(): Boolean = isOnvif && (profileToken.isNotBlank() || onvifHost.isNotBlank())

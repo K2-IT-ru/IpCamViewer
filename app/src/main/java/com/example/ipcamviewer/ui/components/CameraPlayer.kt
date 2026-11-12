@@ -10,7 +10,7 @@ fun CameraPlayer(
     camera: Camera,
     modifier: Modifier = Modifier,
     isFullScreen: Boolean = false,
-    /** Change this to force VLC view to remount (e.g. after leaving fullscreen). */
+    active: Boolean = true,
     playerGeneration: Int = 0
 ) {
     when (camera.playerEngine) {
@@ -18,6 +18,7 @@ fun CameraPlayer(
             camera = camera,
             modifier = modifier,
             isFullScreen = isFullScreen,
+            active = active,
             playerGeneration = playerGeneration
         )
         PlayerEngine.EXO -> ExoCameraPlayer(
