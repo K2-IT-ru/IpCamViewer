@@ -51,13 +51,12 @@ data class Camera(
         val base = rtspUrl.trim()
         if (base.isEmpty()) return base
         var out = base
-        out = out.replace(Regex("([?&]stream=)\d+"), "$1$stream")
-        out = out.replace(Regex("(stream=)\d+(\.sdp)"), "$1$stream$2")
-        out = out.replace(Regex("(_stream=)\d+"), "$1$stream")
-        out = out.replace(Regex("(subtype=)\d+"), "$1$stream")
-        // ONVIF / generic: /Streaming/Channels/101 main, 102 sub (Hik-style)
-        out = out.replace(Regex("/Channels/(\d)01"), "/Channels/$1" + if (stream == 0) "01" else "02")
-        out = out.replace(Regex("/Channels/(\d)02"), "/Channels/$1" + if (stream == 0) "01" else "02")
+        // Use [0-9] to avoid Kotlin string escape issues with \d
+        out = out.replace(Regex("([?&_]stream=)[0-9]+"), "$1$stream")
+        out = out.replace(Regex("(stream=)[0-9]+(\.sdp)"), "$1$stream$2")
+        out = out.replace(Regex("(subtype=)[0-9]+"), "$1$stream")
+        val chMain = if (stream == 0) "01" else "02"
+        out = out.replace(Regex("/Channels/([0-9])0[12]"), "/Channels/$1$chMain")
         return out
     }
 
@@ -75,11 +74,6 @@ data class Camera(
 
     fun mainStreamUrl(): String = finalizeUrl(urlForStreamIndex(0))
 
-    /**
-     * URLs to try in order.
-     * Preview: sub first (light).
-     * Fullscreen: main first, then sub if main fails (common on Techage H.265 main).
-     */
     fun playUrlCandidates(fullScreen: Boolean): List<String> {
         val main = mainStreamUrl()
         val sub = previewUrl()
@@ -89,7 +83,6 @@ data class Camera(
             list.add(main)
             if (sub != main) list.add(sub)
             if (raw.isNotBlank()) list.add(raw)
-            // Extra Techage variants for main
             hostHint()?.let { h ->
                 val u = username.ifBlank { "admin" }
                 list.add(techageRtspUnderscore(h, u, password, 1, 0))
