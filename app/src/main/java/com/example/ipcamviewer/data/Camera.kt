@@ -51,32 +51,69 @@ data class Camera(
         val base = rtspUrl.trim()
         if (base.isEmpty()) return base
         var out = base
-        out = out.replace(Regex("([?&]stream=)\\d+"), "$1$stream")
-        out = out.replace(Regex("(stream=)\\d+(\\.sdp)"), "$1$stream$2")
-        out = out.replace(Regex("(_stream=)\\d+"), "$1$stream")
-        // subtype=0 main / 1 sub (Dahua-style)
-        out = out.replace(Regex("(subtype=)\\d+"), "$1$stream")
+        out = out.replace(Regex("([?&]stream=)\d+"), "$1$stream")
+        out = out.replace(Regex("(stream=)\d+(\.sdp)"), "$1$stream$2")
+        out = out.replace(Regex("(_stream=)\d+"), "$1$stream")
+        out = out.replace(Regex("(subtype=)\d+"), "$1$stream")
+        // ONVIF / generic: /Streaming/Channels/101 main, 102 sub (Hik-style)
+        out = out.replace(Regex("/Channels/(\d)01"), "/Channels/$1" + if (stream == 0) "01" else "02")
+        out = out.replace(Regex("/Channels/(\d)02"), "/Channels/$1" + if (stream == 0) "01" else "02")
         return out
     }
 
-    /** Grid preview — substream when possible. */
-    fun previewUrl(): String = urlForStreamIndex(1)
-
-    /** Full screen — main stream when possible. */
-    fun mainStreamUrl(): String = urlForStreamIndex(0)
-
-    fun resolvePlayUrl(fullScreen: Boolean): String {
-        val preferred = if (fullScreen) mainStreamUrl() else previewUrl()
+    private fun finalizeUrl(url: String): String {
+        val u = url.trim()
+        if (u.isEmpty()) return u
         return when {
-            preferred.isBlank() -> rtspUrl.trim()
-            preferred.contains("user=") || preferred.contains("@") -> preferred
-            username.isNotBlank() -> {
-                // rebuild auth on preferred if needed
-                copy(rtspUrl = preferred).getAuthenticatedRtspUrl()
-            }
-            else -> preferred
+            u.contains("user=") || u.contains("@") -> u
+            username.isNotBlank() -> copy(rtspUrl = u).getAuthenticatedRtspUrl()
+            else -> u
         }
     }
+
+    fun previewUrl(): String = finalizeUrl(urlForStreamIndex(1))
+
+    fun mainStreamUrl(): String = finalizeUrl(urlForStreamIndex(0))
+
+    /**
+     * URLs to try in order.
+     * Preview: sub first (light).
+     * Fullscreen: main first, then sub if main fails (common on Techage H.265 main).
+     */
+    fun playUrlCandidates(fullScreen: Boolean): List<String> {
+        val main = mainStreamUrl()
+        val sub = previewUrl()
+        val raw = finalizeUrl(rtspUrl.trim())
+        val list = linkedSetOf<String>()
+        if (fullScreen) {
+            list.add(main)
+            if (sub != main) list.add(sub)
+            if (raw.isNotBlank()) list.add(raw)
+            // Extra Techage variants for main
+            hostHint()?.let { h ->
+                val u = username.ifBlank { "admin" }
+                list.add(techageRtspUnderscore(h, u, password, 1, 0))
+                list.add(techageRtsp(h, u, password, 1, 0))
+                list.add(techageRtspUnderscore(h, u, password, 1, 1))
+            }
+        } else {
+            list.add(sub)
+            if (raw.isNotBlank() && raw != sub) list.add(raw)
+        }
+        return list.filter { it.startsWith("rtsp://") }.distinct()
+    }
+
+    private fun hostHint(): String? {
+        onvifHost.trim().takeIf { it.isNotEmpty() }?.let { return it.substringBefore(":") }
+        return try {
+            android.net.Uri.parse(rtspUrl).host
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun resolvePlayUrl(fullScreen: Boolean): String =
+        playUrlCandidates(fullScreen).firstOrNull() ?: rtspUrl.trim()
 
     fun hasPtz(): Boolean = isOnvif && (profileToken.isNotBlank() || onvifHost.isNotBlank())
 
