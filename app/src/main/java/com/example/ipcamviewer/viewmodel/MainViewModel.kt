@@ -3,7 +3,6 @@ package com.example.ipcamviewer.viewmodel
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.ipcamviewer.data.AppSettings
 import com.example.ipcamviewer.data.Camera
 import com.example.ipcamviewer.data.CameraRepository
 import com.example.ipcamviewer.data.DiscoveredCamera
@@ -23,16 +22,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = CameraRepository(application)
     private val onvifHelper = OnvifHelper(application)
     private val themePrefs = ThemePreferences(application)
-    private val appSettings = AppSettings(application)
 
     val cameras: StateFlow<List<Camera>> = repository.cameras
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val themeMode: StateFlow<AppThemeMode> = themePrefs.themeMode
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppThemeMode.DARK)
-
-    val go2rtcBase: StateFlow<String> = appSettings.go2rtcBase
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
 
     private val _isDiscovering = MutableStateFlow(false)
     val isDiscovering: StateFlow<Boolean> = _isDiscovering.asStateFlow()
@@ -50,10 +45,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { themePrefs.setThemeMode(mode) }
     }
 
-    fun setGo2rtcBase(base: String) {
-        viewModelScope.launch { appSettings.setGo2rtcBase(base) }
-    }
-
     fun addCamera(name: String, rtspUrl: String, username: String = "", password: String = "") {
         viewModelScope.launch {
             repository.addCamera(
@@ -62,26 +53,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     rtspUrl = rtspUrl.trim(),
                     username = username,
                     password = password,
-                    playerEngine = PlayerEngine.VLC
-                )
-            )
-        }
-    }
-
-    fun addGo2rtcStream(name: String, streamName: String) {
-        viewModelScope.launch {
-            val base = go2rtcBase.value
-            val url = AppSettings.streamUrl(base, streamName)
-            if (url.isBlank()) {
-                _errorMessage.value = "Сначала укажите адрес go2rtc в настройках (меню темы / go2rtc)"
-                return@launch
-            }
-            repository.addCamera(
-                Camera(
-                    name = name.ifBlank { streamName },
-                    rtspUrl = url,
-                    username = "",
-                    password = "",
                     playerEngine = PlayerEngine.VLC
                 )
             )
@@ -97,7 +68,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         stream: Int = 0
     ) {
         viewModelScope.launch {
-            val url = Camera.techageRtspUnderscore(host, username, password, channel, stream)
+            // Store main stream (0); preview switches to sub (1) automatically
+            val url = Camera.techageRtspUnderscore(host, username, password, channel, 0)
             val h = host.trim().substringBefore(":")
             repository.addCamera(
                 Camera(
@@ -136,7 +108,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _discoveredCameras.value = found
                 if (found.isEmpty()) {
                     _errorMessage.value =
-                        "Автопоиск пуст. H.265 Techage: go2rtc→H.264 или ONVIF IP:8899."
+                        "Камеры не найдены. Добавьте Techage/RTSP вручную или ONVIF IP:8899."
                 }
             } catch (e: Exception) {
                 _errorMessage.value = "Ошибка обнаружения: ${e.message}"
@@ -172,7 +144,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 )
             } else {
-                val url = Camera.techageRtspUnderscore(host, username, password)
+                val url = Camera.techageRtspUnderscore(host, username, password, stream = 0)
                 repository.addCamera(
                     Camera(
                         name = name?.ifBlank { null } ?: host,
@@ -186,7 +158,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 )
                 _errorMessage.value =
-                    "ONVIF URI нет. Добавлен прямой RTSP. Для H.265 лучше go2rtc."
+                    "ONVIF URI нет. Добавлен Techage RTSP (основной поток)."
             }
         }
     }
@@ -218,7 +190,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 )
             } else {
-                val url = Camera.techageRtspUnderscore(discovered.host, username, password)
+                val url = Camera.techageRtspUnderscore(discovered.host, username, password, stream = 0)
                 repository.addCamera(
                     Camera(
                         name = name ?: discovered.name.ifBlank { discovered.host },
@@ -232,7 +204,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 )
                 _errorMessage.value =
-                    "ONVIF URI нет. Прямой RTSP. При одном кадре H.265 — go2rtc."
+                    "ONVIF URI нет. Добавлен Techage RTSP."
             }
         }
     }
