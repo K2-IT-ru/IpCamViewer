@@ -12,7 +12,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -30,6 +29,10 @@ import org.videolan.libvlc.util.VLCVideoLayout
 
 private const val TAG = "VlcPlayer"
 
+/**
+ * Playback aligned with working K2-IT-ru/IpCamera (DeepSeek):
+ * LibVLC(--network-caching=600, --rtsp-tcp) + setHWDecoderEnabled(true, false).
+ */
 @Composable
 fun VlcPlayer(
     camera: Camera,
@@ -37,131 +40,25 @@ fun VlcPlayer(
     isFullScreen: Boolean = false
 ) {
     val context = LocalContext.current
-    var isLoading by remember(camera.id) { mutableStateOf(true) }
-    var errorMessage by remember(camera.id) { mutableStateOf<String?>(null) }
-    var attempt by remember(camera.id) { mutableIntStateOf(0) }
+    var isLoading by remember(camera.id, camera.rtspUrl) { mutableStateOf(true) }
+    var errorMessage by remember(camera.id, camera.rtspUrl) { mutableStateOf<String?>(null) }
 
-    val candidates = remember(camera.id, camera.rtspUrl, camera.username, camera.password) {
-        camera.playCandidates()
-    }
-
-    // H.265 needs hardware MediaCodec; software often shows a single frame
-    val libVLC = remember {
-        LibVLC(
-            context.applicationContext,
-            arrayListOf(
-                "--rtsp-tcp",
-                "--network-caching=2000",
-                "--live-caching=2000",
-                "--file-caching=2000",
-                "--clock-jitter=0",
-                "--clock-synchro=0",
-                "--drop-late-frames",
-                "--skip-frames",
-                "--no-audio",
-                "--no-video-title-show",
-                "--codec=mediacodec_ndk,mediacodec_jni,all",
-                "--avcodec-hw=any"
-            )
-        )
-    }
-
-    val mediaPlayer = remember { MediaPlayer(libVLC) }
-    var layoutReady by remember { mutableStateOf(false) }
-
-    fun startPlayback(index: Int) {
-        if (index !in candidates.indices) {
-            isLoading = false
-            errorMessage =
-                "Нет видео.\nДля Techage H.265 лучше go2rtc→H.264.\n" +
-                    "Настройки: укажите сервер go2rtc и добавьте поток.\n" +
-                    candidates.firstOrNull().orEmpty()
-            return
-        }
-        val playUrl = candidates[index]
-        Log.i(TAG, "Try[$index]: $playUrl")
-        isLoading = true
-        errorMessage = null
-        try {
-            mediaPlayer.stop()
-            val media = Media(libVLC, Uri.parse(playUrl))
-            // force HW path for HEVC when available
-            media.setHWDecoderEnabled(true, true)
-            media.addOption(":network-caching=2000")
-            media.addOption(":rtsp-tcp")
-            media.addOption(":rtsp-frame-buffer-size=2000000")
-            media.addOption(":no-audio")
-            media.addOption(":codec=mediacodec_ndk,mediacodec_jni,all")
-            if (!playUrl.contains("user=") && camera.username.isNotBlank()) {
-                media.addOption(":rtsp-user=${camera.username}")
-                media.addOption(":rtsp-pwd=${camera.password}")
-            }
-            mediaPlayer.media = media
-            media.release()
-            mediaPlayer.play()
-        } catch (e: Exception) {
-            Log.e(TAG, "startPlayback failed", e)
-            attempt = index + 1
+    // Prefer URL as stored (same as IpCamera). Fallback for plain path without credentials in URL.
+    val playUrl = remember(camera.id, camera.rtspUrl, camera.username, camera.password) {
+        val raw = camera.rtspUrl.trim()
+        when {
+            raw.isBlank() -> raw
+            raw.contains("user=") || raw.contains("@") -> raw
+            camera.username.isNotBlank() -> camera.getAuthenticatedRtspUrl()
+            else -> raw
         }
     }
 
-    DisposableEffect(camera.id, layoutReady, attempt) {
-        if (layoutReady) {
-            mediaPlayer.setEventListener { event ->
-                when (event.type) {
-                    MediaPlayer.Event.Buffering -> {
-                        if (event.buffering < 100f) isLoading = true
-                    }
-                    MediaPlayer.Event.Playing -> {
-                        isLoading = false
-                        errorMessage = null
-                        mediaPlayer.volume = if (isFullScreen) 100 else 0
-                        Log.i(TAG, "Playing: ${candidates.getOrNull(attempt)}")
-                    }
-                    MediaPlayer.Event.EncounteredError -> {
-                        Log.w(TAG, "Error on attempt $attempt")
-                        val next = attempt + 1
-                        if (next < candidates.size) {
-                            attempt = next
-                        } else {
-                            isLoading = false
-                            errorMessage =
-                                "Нет видео (в т.ч. H.265).\n" +
-                                    "Поставьте go2rtc и добавьте поток H.264.\n" +
-                                    "${candidates.getOrNull(attempt)}"
-                        }
-                    }
-                    MediaPlayer.Event.EndReached -> {
-                        try {
-                            mediaPlayer.stop()
-                            mediaPlayer.play()
-                        } catch (_: Exception) {
-                        }
-                    }
-                }
-            }
-            startPlayback(attempt)
-        }
+    val holder = remember(camera.id) { PlayerHolder() }
 
+    DisposableEffect(camera.id, playUrl) {
         onDispose {
-            try {
-                mediaPlayer.setEventListener(null)
-                mediaPlayer.stop()
-                mediaPlayer.detachViews()
-            } catch (_: Exception) {
-            }
-        }
-    }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            try {
-                mediaPlayer.stop()
-                mediaPlayer.detachViews()
-                mediaPlayer.release()
-                libVLC.release()
-            } catch (_: Exception) {
-            }
+            holder.release()
         }
     }
 
@@ -170,23 +67,60 @@ fun VlcPlayer(
         contentAlignment = Alignment.Center
     ) {
         AndroidView(
+            modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
-                VLCVideoLayout(ctx).also { layout ->
-                    try {
-                        mediaPlayer.attachViews(layout, null, false, false)
-                        layoutReady = true
-                    } catch (_: Exception) {
-                    }
-                }
-            },
-            update = { layout ->
+                holder.release()
+                val libVlc = LibVLC(
+                    ctx.applicationContext,
+                    arrayListOf(
+                        "--network-caching=600",
+                        "--rtsp-tcp"
+                    )
+                )
+                val player = MediaPlayer(libVlc)
+                val layout = VLCVideoLayout(ctx)
                 try {
-                    mediaPlayer.attachViews(layout, null, false, false)
-                    if (!layoutReady) layoutReady = true
-                } catch (_: Exception) {
+                    player.attachViews(layout, null, false, false)
+                    val media = Media(libVlc, Uri.parse(playUrl))
+                    media.setHWDecoderEnabled(true, false)
+                    player.media = media
+                    media.release()
+                    player.setEventListener { event ->
+                        when (event.type) {
+                            MediaPlayer.Event.Buffering -> {
+                                if (event.buffering < 100f) isLoading = true
+                            }
+                            MediaPlayer.Event.Playing -> {
+                                isLoading = false
+                                errorMessage = null
+                                player.volume = if (isFullScreen) 100 else 0
+                            }
+                            MediaPlayer.Event.EncounteredError -> {
+                                isLoading = false
+                                errorMessage = "Ошибка потока\n$playUrl"
+                                Log.e(TAG, "EncounteredError: $playUrl")
+                            }
+                            MediaPlayer.Event.EndReached -> {
+                                try {
+                                    player.stop()
+                                    player.play()
+                                } catch (_: Exception) {
+                                }
+                            }
+                        }
+                    }
+                    player.play()
+                    Log.i(TAG, "Play: $playUrl")
+                } catch (e: Exception) {
+                    Log.e(TAG, "factory failed", e)
+                    errorMessage = e.message
+                    isLoading = false
                 }
+                holder.libVlc = libVlc
+                holder.player = player
+                layout
             },
-            modifier = Modifier.fillMaxSize()
+            update = { /* keep same player for this factory instance */ }
         )
 
         if (isLoading && errorMessage == null) {
@@ -208,7 +142,7 @@ fun VlcPlayer(
 
         if (!isFullScreen) {
             Text(
-                text = camera.name + if (attempt > 0) " · try ${attempt + 1}" else "",
+                text = camera.name,
                 color = Color.White,
                 style = MaterialTheme.typography.labelMedium,
                 modifier = Modifier
@@ -218,5 +152,35 @@ fun VlcPlayer(
                     .padding(horizontal = 6.dp, vertical = 2.dp)
             )
         }
+    }
+}
+
+private class PlayerHolder {
+    var libVlc: LibVLC? = null
+    var player: MediaPlayer? = null
+
+    fun release() {
+        try {
+            player?.setEventListener(null)
+        } catch (_: Exception) {
+        }
+        try {
+            player?.stop()
+        } catch (_: Exception) {
+        }
+        try {
+            player?.detachViews()
+        } catch (_: Exception) {
+        }
+        try {
+            player?.release()
+        } catch (_: Exception) {
+        }
+        try {
+            libVlc?.release()
+        } catch (_: Exception) {
+        }
+        player = null
+        libVlc = null
     }
 }
