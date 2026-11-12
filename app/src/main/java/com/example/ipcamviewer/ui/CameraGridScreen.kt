@@ -388,7 +388,49 @@ private fun AddCameraDialog(
                     )
                     OutlinedTextField(
                         value = user,
-                        onValueChange = { user = it broken
-
-                    
-
+                        onValueChange = { user = it },
+                        label = { Text("Логин (если не в URL)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = pass,
+                        onValueChange = { pass = it },
+                        label = { Text("Пароль") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    if (modeTechage) {
+                        if (host.isNotBlank()) {
+                            onConfirmTechage(
+                                name.ifBlank { host.trim() },
+                                host.trim(),
+                                user.trim(),
+                                pass
+                            )
+                        }
+                    } else {
+                        if (url.isNotBlank()) {
+                            onConfirmRtsp(
+                                name.ifBlank { "Camera" },
+                                url.trim(),
+                                user.trim(),
+                                pass
+                            )
+                        }
+                    }
+                },
+                enabled = if (modeTechage) host.isNotBlank() else url.isNotBlank()
+            ) { Text("Добавить") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Отмена") }
+        }
+    )
+}
