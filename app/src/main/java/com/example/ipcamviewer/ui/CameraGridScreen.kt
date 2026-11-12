@@ -81,7 +81,7 @@ fun CameraGridScreen(
     var themeMenu by remember { mutableStateOf(false) }
 
     var fullScreenCamera by remember { mutableStateOf<Camera?>(null) }
-    // Grid players only run when not in fullscreen (releases RTSP before FS opens)
+    var wasInFullScreen by remember { mutableStateOf(false) }
     var gridPlayersActive by remember { mutableStateOf(true) }
     var playerGeneration by remember { mutableIntStateOf(0) }
 
@@ -93,23 +93,22 @@ fun CameraGridScreen(
         onDispose { }
     }
 
-    // When leaving fullscreen: wait for RTSP teardown, then re-enable grid players
     LaunchedEffect(fullScreenCamera) {
-        if (fullScreenCamera == null) {
+        if (fullScreenCamera != null) {
+            wasInFullScreen = true
             gridPlayersActive = false
-            delay(400)
+        } else if (wasInFullScreen) {
+            // After fullscreen: give camera time to drop RTSP session, then restart grid
+            gridPlayersActive = false
+            delay(500)
             playerGeneration += 1
             gridPlayersActive = true
-        } else {
-            gridPlayersActive = false
         }
     }
 
     if (fullScreenCamera != null) {
         val cam = fullScreenCamera!!
-        BackHandler {
-            fullScreenCamera = null
-        }
+        BackHandler { fullScreenCamera = null }
         FullScreenCameraScreen(
             camera = cam,
             onBack = { fullScreenCamera = null }
