@@ -1,6 +1,8 @@
 package com.example.ipcamviewer.ui.components
 
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -11,8 +13,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -23,7 +25,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.ipcamviewer.data.Camera
-import kotlinx.coroutines.delay
 import org.videolan.libvlc.LibVLC
 import org.videolan.libvlc.Media
 import org.videolan.libvlc.MediaPlayer
@@ -31,10 +32,6 @@ import org.videolan.libvlc.util.VLCVideoLayout
 
 private const val TAG = "VlcPlayer"
 
-/**
- * Simple VLC player (IpCamera-style).
- * [active]=false stops and releases RTSP so the same camera can open in fullscreen.
- */
 @Composable
 fun VlcPlayer(
     camera: Camera,
@@ -44,72 +41,89 @@ fun VlcPlayer(
     playerGeneration: Int = 0
 ) {
     val context = LocalContext.current
-    var isLoading by remember(camera.id, isFullScreen, playerGeneration, active) {
-        mutableStateOf(active)
-    }
-    var errorMessage by remember(camera.id, isFullScreen, playerGeneration) {
-        mutableStateOf<String?>(null)
-    }
+    var isLoading by remember(camera.id, isFullScreen, playerGeneration) { mutableStateOf(true) }
+    var errorMessage by remember(camera.id, isFullScreen, playerGeneration) { mutableStateOf<String?>(null) }
+    var urlIndex by remember(camera.id, isFullScreen, playerGeneration) { mutableIntStateOf(0) }
 
-    val playUrl = remember(camera.id, camera.rtspUrl, camera.username, camera.isOnvif, isFullScreen) {
-        camera.resolvePlayUrl(isFullScreen)
+    val urls = remember(camera.id, camera.rtspUrl, camera.username, isFullScreen, playerGeneration) {
+        camera.playUrls(isFullScreen)
     }
 
-    val holder = remember(camera.id, isFullScreen) { PlayerHolder() }
+    val holder = remember { PlayerHolder() }
 
-    // Start / stop when active or URL changes
-    DisposableEffect(camera.id, isFullScreen, playUrl, active, playerGeneration) {
+    DisposableEffect(camera.id, isFullScreen, playerGeneration, active) {
         if (!active) {
-            holder.releasePlayerOnly()
+            holder.release()
             isLoading = false
-            onDispose { }
-        } else {
-            isLoading = true
-            errorMessage = null
-            onDispose {
-                holder.releasePlayerOnly()
-            }
         }
-    }
-
-    LaunchedEffect(camera.id, isFullScreen, playUrl, active, playerGeneration) {
-        if (!active) return@LaunchedEffect
-        delay(3500)
-        isLoading = false
+        onDispose { holder.release() }
     }
 
     Box(
         modifier = modifier.background(Color.Black),
         contentAlignment = Alignment.Center
     ) {
-        if (active) {
+        if (active && urls.isNotEmpty()) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
-                    holder.releasePlayerOnly()
+                    holder.release()
+                    isLoading = true
+                    errorMessage = null
+                    urlIndex = 0
+
                     val libVlc = LibVLC(
                         ctx.applicationContext,
                         arrayListOf("--network-caching=600", "--rtsp-tcp")
                     )
                     val player = MediaPlayer(libVlc)
                     val layout = VLCVideoLayout(ctx)
+                    val mainHandler = Handler(Looper.getMainLooper())
+
+                    fun tryPlay(index: Int) {
+                        if (index >= urls.size) {
+                            isLoading = false
+                            errorMessage = "Нет видео"
+                            return
+                        }
+                        val url = urls[index]
+                        Log.i(TAG, "try[$index] $url")
+                        try {
+                            player.stop()
+                            val media = Media(libVlc, Uri.parse(url))
+                            media.setHWDecoderEnabled(true, false)
+                            player.media = media
+                            media.release()
+                            player.volume = if (isFullScreen) 100 else 0
+                            player.play()
+                            // If still not playing after 4s — next URL
+                            mainHandler.postDelayed({
+                                if (holder.player === player && holder.playing.not()) {
+                                    Log.w(TAG, "timeout $index")
+                                    tryPlay(index + 1)
+                                }
+                            }, 4000)
+                        } catch (e: Exception) {
+                            Log.e(TAG, "tryPlay", e)
+                            tryPlay(index + 1)
+                        }
+                    }
+
                     try {
                         player.attachViews(layout, null, false, false)
-                        val media = Media(libVlc, Uri.parse(playUrl))
-                        media.setHWDecoderEnabled(true, false)
-                        player.media = media
-                        media.release()
-                        player.volume = if (isFullScreen) 100 else 0
                         player.setEventListener { event ->
                             when (event.type) {
                                 MediaPlayer.Event.Playing -> {
+                                    holder.playing = true
                                     isLoading = false
                                     errorMessage = null
+                                    mainHandler.removeCallbacksAndMessages(null)
                                 }
                                 MediaPlayer.Event.EncounteredError -> {
-                                    isLoading = false
-                                    errorMessage = "Ошибка потока"
-                                    Log.e(TAG, "Error url=$playUrl")
+                                    holder.playing = false
+                                    val next = urlIndex + 1
+                                    urlIndex = next
+                                    mainHandler.post { tryPlay(next) }
                                 }
                                 MediaPlayer.Event.EndReached -> {
                                     try {
@@ -120,18 +134,17 @@ fun VlcPlayer(
                                 }
                             }
                         }
-                        player.play()
-                        Log.i(TAG, "Play fs=$isFullScreen url=$playUrl")
+                        holder.libVlc = libVlc
+                        holder.player = player
+                        holder.handler = mainHandler
+                        tryPlay(0)
                     } catch (e: Exception) {
-                        Log.e(TAG, "factory failed", e)
+                        Log.e(TAG, "factory", e)
                         errorMessage = e.message
                         isLoading = false
                     }
-                    holder.libVlc = libVlc
-                    holder.player = player
                     layout
-                },
-                update = { /* keep */ }
+                }
             )
         }
 
@@ -160,8 +173,15 @@ fun VlcPlayer(
 private class PlayerHolder {
     var player: MediaPlayer? = null
     var libVlc: LibVLC? = null
+    var handler: Handler? = null
+    @Volatile var playing: Boolean = false
 
-    fun releasePlayerOnly() {
+    fun release() {
+        playing = false
+        try {
+            handler?.removeCallbacksAndMessages(null)
+        } catch (_: Exception) {
+        }
         try {
             player?.setEventListener(null)
         } catch (_: Exception) {
@@ -184,5 +204,6 @@ private class PlayerHolder {
         }
         player = null
         libVlc = null
+        handler = null
     }
 }

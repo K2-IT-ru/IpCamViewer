@@ -46,55 +46,56 @@ data class Camera(
         }
     }
 
-    private fun finalizeUrl(url: String): String {
-        val u = url.trim()
-        if (u.isEmpty()) return u
-        return when {
-            u.contains("user=") || u.contains("@") -> u
-            username.isNotBlank() -> copy(rtspUrl = u).getAuthenticatedRtspUrl()
-            else -> u
+    fun hostOrNull(): String? {
+        onvifHost.trim().takeIf { it.isNotEmpty() }?.let {
+            return it.substringBefore(":")
         }
-    }
-
-    private fun hasTechageMarkers(): Boolean {
-        val u = rtspUrl.lowercase()
-        return u.contains("_stream=") ||
-            u.contains("stream=0") ||
-            u.contains("stream=1") ||
-            u.contains("channel=")
-    }
-
-    /** stream index only for Techage/XM style URLs — never for pure ONVIF URIs. */
-    fun urlForStreamIndex(stream: Int): String {
-        val base = rtspUrl.trim()
-        if (base.isEmpty() || isOnvif || !hasTechageMarkers()) return base
-        var out = base
-        out = out.replace("_stream=0", "_stream=$stream")
-        out = out.replace("_stream=1", "_stream=$stream")
-        out = out.replace("stream=0.sdp", "stream=$stream.sdp")
-        out = out.replace("stream=1.sdp", "stream=$stream.sdp")
-        out = out.replace("&stream=0", "&stream=$stream")
-        out = out.replace("&stream=1", "&stream=$stream")
-        return out
+        return try {
+            android.net.Uri.parse(rtspUrl.trim()).host
+        } catch (_: Exception) {
+            null
+        }
     }
 
     /**
-     * Playback URL.
-     * ONVIF: always the URI from GetStreamUri (do not rewrite).
-     * Techage: grid → sub (1), fullscreen → main (0).
+     * Playback URLs — Techage/Xiongmai stable paths preferred over one-shot ONVIF GetStreamUri.
+     * Grid uses substream (1); fullscreen main (0) then sub.
      */
-    fun resolvePlayUrl(fullScreen: Boolean): String {
-        val raw = finalizeUrl(rtspUrl.trim())
-        if (raw.isEmpty()) return raw
+    fun playUrls(fullScreen: Boolean): List<String> {
+        val list = linkedSetOf<String>()
+        val host = hostOrNull()
+        val u = username.ifBlank { "admin" }
+        val p = password
 
-        // Critical: ONVIF URLs must not be rewritten — subtype/stream hacks break them
-        if (isOnvif || !hasTechageMarkers()) {
-            return raw
+        if (host != null) {
+            if (fullScreen) {
+                list.add(techageRtspUnderscore(host, u, p, 1, 0))
+                list.add(techageRtsp(host, u, p, 1, 0))
+                list.add(techageRtspUnderscore(host, u, p, 1, 1))
+                list.add(techageRtsp(host, u, p, 1, 1))
+            } else {
+                list.add(techageRtspUnderscore(host, u, p, 1, 1))
+                list.add(techageRtsp(host, u, p, 1, 1))
+                list.add(techageRtspUnderscore(host, u, p, 1, 0))
+            }
+            list.add("rtsp://$host:554/onvif1")
+            list.add("rtsp://$host:554/1")
         }
 
-        val stream = if (fullScreen) 0 else 1
-        return finalizeUrl(urlForStreamIndex(stream))
+        // Stored URL last (may be expired ONVIF session URI)
+        val raw = rtspUrl.trim()
+        if (raw.startsWith("rtsp://")) {
+            list.add(raw)
+            if (!raw.contains("@") && !raw.contains("user=") && username.isNotBlank()) {
+                list.add(getAuthenticatedRtspUrl())
+            }
+        }
+
+        return list.filter { it.startsWith("rtsp://") }.toList()
     }
+
+    fun resolvePlayUrl(fullScreen: Boolean): String =
+        playUrls(fullScreen).firstOrNull() ?: rtspUrl.trim()
 
     fun hasPtz(): Boolean = isOnvif && (profileToken.isNotBlank() || onvifHost.isNotBlank())
 

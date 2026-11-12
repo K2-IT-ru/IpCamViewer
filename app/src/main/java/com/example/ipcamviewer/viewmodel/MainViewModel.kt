@@ -42,9 +42,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _errorMessage = MutableStateFlow<String?>(null)
     val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
 
-    private val _selectedCameraId = MutableStateFlow<String?>(null)
-    val selectedCameraId: StateFlow<String?> = _selectedCameraId.asStateFlow()
-
     fun setThemeMode(mode: AppThemeMode) {
         viewModelScope.launch { themePrefs.setThemeMode(mode) }
     }
@@ -55,12 +52,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun addCamera(name: String, rtspUrl: String, username: String = "", password: String = "") {
         viewModelScope.launch {
+            val host = try {
+                android.net.Uri.parse(rtspUrl.trim()).host.orEmpty()
+            } catch (_: Exception) {
+                ""
+            }
             repository.addCamera(
                 Camera(
                     name = name,
                     rtspUrl = rtspUrl.trim(),
                     username = username,
                     password = password,
+                    onvifHost = host,
                     playerEngine = PlayerEngine.VLC
                 )
             )
@@ -76,8 +79,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         stream: Int = 0
     ) {
         viewModelScope.launch {
-            val url = Camera.techageRtspUnderscore(host, username, password, channel, 0)
+            // Always store stable Techage URL (sub for preview preference stored as main ref)
             val h = host.trim().substringBefore(":")
+            val url = Camera.techageRtspUnderscore(h, username, password, channel, 0)
             repository.addCamera(
                 Camera(
                     name = name.ifBlank { h },
@@ -101,10 +105,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { repository.removeCamera(id) }
     }
 
-    fun selectCamera(id: String?) {
-        _selectedCameraId.value = id
-    }
-
     fun startDiscovery() {
         viewModelScope.launch {
             _isDiscovering.value = true
@@ -125,6 +125,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Store STABLE Techage RTSP, keep ONVIF endpoint only for PTZ. */
     fun addManualOnvif(
         hostOrUrl: String,
         username: String,
@@ -136,36 +137,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val endpoint = onvifHelper.normalizeOnvifEndpoint(hostOrUrl)
             val host = android.net.Uri.parse(endpoint).host ?: hostOrUrl.substringBefore(":")
             val info = onvifHelper.getStreamInfo(endpoint, username, password)
-            if (info != null) {
-                repository.addCamera(
-                    Camera(
-                        name = name?.ifBlank { null } ?: host,
-                        rtspUrl = info.rtspUri,
-                        username = username,
-                        password = password,
-                        isOnvif = true,
-                        onvifHost = host,
-                        profileToken = info.profileToken,
-                        onvifServiceUrl = info.serviceUrl,
-                        playerEngine = PlayerEngine.VLC
-                    )
+            val profile = info?.profileToken.orEmpty()
+            // Prefer stable path-style URL for playback (GetStreamUri often one-shot)
+            val playUrl = Camera.techageRtspUnderscore(host, username, password, stream = 0)
+            repository.addCamera(
+                Camera(
+                    name = name?.ifBlank { null } ?: host,
+                    rtspUrl = playUrl,
+                    username = username,
+                    password = password,
+                    isOnvif = true,
+                    onvifHost = host,
+                    profileToken = profile,
+                    onvifServiceUrl = info?.serviceUrl ?: endpoint,
+                    playerEngine = PlayerEngine.VLC
                 )
-            } else {
-                val url = Camera.techageRtspUnderscore(host, username, password, stream = 0)
-                repository.addCamera(
-                    Camera(
-                        name = name?.ifBlank { null } ?: host,
-                        rtspUrl = url,
-                        username = username,
-                        password = password,
-                        isOnvif = true,
-                        onvifHost = host,
-                        onvifServiceUrl = endpoint,
-                        playerEngine = PlayerEngine.VLC
-                    )
-                )
-                _errorMessage.value =
-                    "ONVIF URI нет. Добавлен Techage RTSP (основной поток)."
+            )
+            if (info == null) {
+                _errorMessage.value = "ONVIF профиль не получен. Добавлен Techage RTSP."
             }
         }
     }
@@ -182,37 +171,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 "http://${discovered.host}:8899/onvif/device_service"
             }
             val info = onvifHelper.getStreamInfo(endpoint, username, password)
-            if (info != null) {
-                repository.addCamera(
-                    Camera(
-                        name = name ?: discovered.name.ifBlank { discovered.host },
-                        rtspUrl = info.rtspUri,
-                        username = username,
-                        password = password,
-                        isOnvif = true,
-                        onvifHost = discovered.host,
-                        profileToken = info.profileToken,
-                        onvifServiceUrl = info.serviceUrl,
-                        playerEngine = PlayerEngine.VLC
-                    )
+            val playUrl = Camera.techageRtspUnderscore(
+                discovered.host, username, password, stream = 0
+            )
+            repository.addCamera(
+                Camera(
+                    name = name ?: discovered.name.ifBlank { discovered.host },
+                    rtspUrl = playUrl,
+                    username = username,
+                    password = password,
+                    isOnvif = true,
+                    onvifHost = discovered.host,
+                    profileToken = info?.profileToken.orEmpty(),
+                    onvifServiceUrl = info?.serviceUrl ?: endpoint,
+                    playerEngine = PlayerEngine.VLC
                 )
-            } else {
-                val url = Camera.techageRtspUnderscore(discovered.host, username, password, stream = 0)
-                repository.addCamera(
-                    Camera(
-                        name = name ?: discovered.name.ifBlank { discovered.host },
-                        rtspUrl = url,
-                        username = username,
-                        password = password,
-                        isOnvif = true,
-                        onvifHost = discovered.host,
-                        onvifServiceUrl = endpoint,
-                        playerEngine = PlayerEngine.VLC
-                    )
-                )
-                _errorMessage.value =
-                    "ONVIF URI нет. Добавлен Techage RTSP."
-            }
+            )
         }
     }
 
