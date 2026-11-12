@@ -1,5 +1,7 @@
 package com.example.ipcamviewer.ui
 
+import android.app.Activity
+import android.content.pm.ActivityInfo
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -8,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -42,6 +43,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -73,6 +76,20 @@ fun CameraGridScreen(
     var cameraToDelete by remember { mutableStateOf<Camera?>(null) }
     var cameraToEdit by remember { mutableStateOf<Camera?>(null) }
     var themeMenu by remember { mutableStateOf(false) }
+
+    val activity = LocalContext.current as? Activity
+    // Main screen: lock portrait (no rotation)
+    DisposableEffect(Unit) {
+        val prev = activity?.requestedOrientation
+        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        onDispose {
+            // leave as-is; fullscreen will set SENSOR, then restore portrait on exit
+            if (activity?.requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT) {
+                activity.requestedOrientation =
+                    prev ?: ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            }
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -137,8 +154,7 @@ fun CameraGridScreen(
                             DropdownMenuItem(
                                 text = {
                                     Text(
-                                        if (layoutMode == LayoutMode.GRID) "● Плитки"
-                                        else "Плитки"
+                                        if (layoutMode == LayoutMode.GRID) "● Плитки" else "Плитки"
                                     )
                                 },
                                 onClick = {
@@ -358,7 +374,7 @@ private fun EditCameraDialog(
                 OutlinedTextField(
                     value = url,
                     onValueChange = { url = it },
-                    label = { Text("RTSP URL (основной, stream=0)") },
+                    label = { Text("RTSP URL") },
                     singleLine = false,
                     minLines = 2,
                     modifier = Modifier.fillMaxWidth()
@@ -442,7 +458,6 @@ private fun AddCameraDialog(
                         value = host,
                         onValueChange = { host = it },
                         label = { Text("IP камеры") },
-                        placeholder = { Text("192.168.1.64") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -459,11 +474,6 @@ private fun AddCameraDialog(
                         label = { Text("Пароль") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
-                    )
-                    Text(
-                        text = "Превью: субпоток · Полный экран: основной",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
                     OutlinedTextField(

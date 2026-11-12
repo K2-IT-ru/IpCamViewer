@@ -57,7 +57,6 @@ fun FullScreenCameraScreen(
 
     var controlsVisible by remember { mutableStateOf(true) }
 
-    // Auto-hide top bar and PTZ after 3s
     LaunchedEffect(controlsVisible) {
         if (controlsVisible) {
             delay(3000)
@@ -67,7 +66,6 @@ fun FullScreenCameraScreen(
 
     DisposableEffect(Unit) {
         val window = activity?.window
-        val originalOrientation = activity?.requestedOrientation
         activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR
 
         if (window != null) {
@@ -88,8 +86,8 @@ fun FullScreenCameraScreen(
         }
 
         onDispose {
-            activity?.requestedOrientation = originalOrientation
-                ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            // Back to portrait for main grid
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             if (window != null) {
                 WindowCompat.setDecorFitsSystemWindows(window, true)
                 window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
