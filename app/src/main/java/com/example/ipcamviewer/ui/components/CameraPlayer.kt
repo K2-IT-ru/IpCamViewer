@@ -5,20 +5,20 @@ import androidx.compose.ui.Modifier
 import com.example.ipcamviewer.data.Camera
 import com.example.ipcamviewer.data.PlayerEngine
 
-/**
- * Unified player: VLC by default (better codec support), ExoPlayer as fallback.
- */
 @Composable
 fun CameraPlayer(
     camera: Camera,
     modifier: Modifier = Modifier,
-    isFullScreen: Boolean = false
+    isFullScreen: Boolean = false,
+    /** Change this to force VLC view to remount (e.g. after leaving fullscreen). */
+    playerGeneration: Int = 0
 ) {
     when (camera.playerEngine) {
         PlayerEngine.VLC -> VlcPlayer(
             camera = camera,
             modifier = modifier,
-            isFullScreen = isFullScreen
+            isFullScreen = isFullScreen,
+            playerGeneration = playerGeneration
         )
         PlayerEngine.EXO -> ExoCameraPlayer(
             camera = camera,

@@ -17,7 +17,6 @@ import androidx.navigation.compose.rememberNavController
 import com.example.ipcamviewer.data.WireGuardManager
 import com.example.ipcamviewer.ui.CameraGridScreen
 import com.example.ipcamviewer.ui.DiscoveryScreen
-import com.example.ipcamviewer.ui.FullScreenCameraScreen
 import com.example.ipcamviewer.ui.WireGuardScreen
 import com.example.ipcamviewer.ui.theme.IpCamViewerTheme
 import com.example.ipcamviewer.viewmodel.MainViewModel
@@ -46,9 +45,6 @@ class MainActivity : ComponentActivity() {
                         composable("grid") {
                             CameraGridScreen(
                                 viewModel = viewModel,
-                                onCameraClick = { camera ->
-                                    navController.navigate("fullscreen/${camera.id}")
-                                },
                                 onOpenDiscovery = {
                                     navController.navigate("discovery")
                                 },
@@ -69,20 +65,6 @@ class MainActivity : ComponentActivity() {
                                 onBack = { navController.popBackStack() }
                             )
                         }
-                        composable("fullscreen/{cameraId}") { backStackEntry ->
-                            val cameraId = backStackEntry.arguments?.getString("cameraId")
-                            val cameras by viewModel.cameras.collectAsStateWithLifecycle()
-                            val camera = cameras.find { it.id == cameraId }
-
-                            if (camera != null) {
-                                FullScreenCameraScreen(
-                                    camera = camera,
-                                    onBack = { navController.popBackStack() }
-                                )
-                            } else {
-                                navController.popBackStack()
-                            }
-                        }
                     }
                 }
             }
@@ -90,7 +72,6 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        // Leave VPN off when user closes the app (swipe away / back from root)
         if (isFinishing) {
             try {
                 if (::wgManager.isInitialized) {

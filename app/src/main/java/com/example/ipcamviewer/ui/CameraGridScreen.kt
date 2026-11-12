@@ -2,6 +2,7 @@ package com.example.ipcamviewer.ui
 
 import android.app.Activity
 import android.content.pm.ActivityInfo
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -45,6 +46,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -65,7 +67,6 @@ import com.example.ipcamviewer.viewmodel.MainViewModel
 @Composable
 fun CameraGridScreen(
     viewModel: MainViewModel,
-    onCameraClick: (Camera) -> Unit,
     onOpenDiscovery: () -> Unit,
     onOpenWireGuard: () -> Unit = {}
 ) {
@@ -77,18 +78,31 @@ fun CameraGridScreen(
     var cameraToEdit by remember { mutableStateOf<Camera?>(null) }
     var themeMenu by remember { mutableStateOf(false) }
 
+    // Fullscreen is an overlay — grid is NOT under NavHost, so players remount cleanly
+    var fullScreenCamera by remember { mutableStateOf<Camera?>(null) }
+    var playerGeneration by remember { mutableIntStateOf(0) }
+
     val activity = LocalContext.current as? Activity
-    // Main screen: lock portrait (no rotation)
-    DisposableEffect(Unit) {
-        val prev = activity?.requestedOrientation
-        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-        onDispose {
-            // leave as-is; fullscreen will set SENSOR, then restore portrait on exit
-            if (activity?.requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT) {
-                activity.requestedOrientation =
-                    prev ?: ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-            }
+    DisposableEffect(fullScreenCamera) {
+        if (fullScreenCamera == null) {
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
+        onDispose { }
+    }
+
+    if (fullScreenCamera != null) {
+        BackHandler {
+            fullScreenCamera = null
+            playerGeneration += 1
+        }
+        FullScreenCameraScreen(
+            camera = fullScreenCamera!!,
+            onBack = {
+                fullScreenCamera = null
+                playerGeneration += 1
+            }
+        )
+        return
     }
 
     Scaffold(
@@ -153,9 +167,7 @@ fun CameraGridScreen(
                             )
                             DropdownMenuItem(
                                 text = {
-                                    Text(
-                                        if (layoutMode == LayoutMode.GRID) "● Плитки" else "Плитки"
-                                    )
+                                    Text(if (layoutMode == LayoutMode.GRID) "● Плитки" else "Плитки")
                                 },
                                 onClick = {
                                     viewModel.setLayoutMode(LayoutMode.GRID)
@@ -229,20 +241,21 @@ fun CameraGridScreen(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
-                items(cameras, key = { it.id }) { camera ->
+                items(cameras, key = { "${it.id}-$playerGeneration" }) { camera ->
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(rowH)
                             .combinedClickable(
-                                onClick = { onCameraClick(camera) },
+                                onClick = { fullScreenCamera = camera },
                                 onLongClick = { cameraToEdit = camera }
                             )
                     ) {
                         CameraPlayer(
                             camera = camera,
                             modifier = Modifier.fillMaxSize(),
-                            isFullScreen = false
+                            isFullScreen = false,
+                            playerGeneration = playerGeneration
                         )
                         IconButton(
                             onClick = { cameraToDelete = camera },
@@ -274,20 +287,21 @@ fun CameraGridScreen(
                     .fillMaxSize()
                     .padding(padding)
             ) {
-                items(cameras, key = { it.id }) { camera ->
+                items(cameras, key = { "${it.id}-$playerGeneration" }) { camera ->
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(16f / 9f)
                             .combinedClickable(
-                                onClick = { onCameraClick(camera) },
+                                onClick = { fullScreenCamera = camera },
                                 onLongClick = { cameraToEdit = camera }
                             )
                     ) {
                         CameraPlayer(
                             camera = camera,
                             modifier = Modifier.fillMaxSize(),
-                            isFullScreen = false
+                            isFullScreen = false,
+                            playerGeneration = playerGeneration
                         )
                         IconButton(
                             onClick = { cameraToDelete = camera },

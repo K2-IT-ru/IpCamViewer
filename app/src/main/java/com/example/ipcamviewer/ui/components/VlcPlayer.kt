@@ -14,19 +14,14 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.ipcamviewer.data.Camera
 import kotlinx.coroutines.delay
 import org.videolan.libvlc.LibVLC
@@ -40,33 +35,18 @@ private const val TAG = "VlcPlayer"
 fun VlcPlayer(
     camera: Camera,
     modifier: Modifier = Modifier,
-    isFullScreen: Boolean = false
+    isFullScreen: Boolean = false,
+    playerGeneration: Int = 0
 ) {
-    val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
-
-    var isLoading by remember(camera.id, isFullScreen) { mutableStateOf(true) }
-    var errorMessage by remember(camera.id, isFullScreen) { mutableStateOf<String?>(null) }
-
-    // Bump when screen resumes (e.g. back from fullscreen) so AndroidView is recreated
-    var resumeEpoch by remember(camera.id, isFullScreen) { mutableIntStateOf(0) }
-
-    DisposableEffect(lifecycleOwner, camera.id, isFullScreen) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                resumeEpoch += 1
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
+    var isLoading by remember(camera.id, isFullScreen, playerGeneration) { mutableStateOf(true) }
+    var errorMessage by remember(camera.id, isFullScreen, playerGeneration) { mutableStateOf<String?>(null) }
 
     val playUrl = remember(camera.id, camera.rtspUrl, camera.username, isFullScreen) {
         camera.resolvePlayUrl(isFullScreen)
     }
 
-    LaunchedEffect(camera.id, isFullScreen, playUrl, resumeEpoch) {
-        delay(3000)
+    LaunchedEffect(camera.id, isFullScreen, playUrl, playerGeneration) {
+        delay(4000)
         isLoading = false
     }
 
@@ -74,7 +54,8 @@ fun VlcPlayer(
         modifier = modifier.background(Color.Black),
         contentAlignment = Alignment.Center
     ) {
-        key(camera.id, isFullScreen, resumeEpoch, playUrl) {
+        // key forces full destroy/create of native player when generation changes
+        key(camera.id, isFullScreen, playerGeneration, playUrl) {
             val holder = remember { PlayerHolder() }
 
             DisposableEffect(Unit) {
@@ -88,7 +69,6 @@ fun VlcPlayer(
                     isLoading = true
                     errorMessage = null
 
-                    // Own LibVLC per tile — avoids broken state after leaving fullscreen
                     val libVlc = LibVLC(
                         ctx.applicationContext,
                         arrayListOf("--network-caching=600", "--rtsp-tcp")
@@ -123,7 +103,7 @@ fun VlcPlayer(
                             }
                         }
                         player.play()
-                        Log.i(TAG, "Play fs=$isFullScreen epoch=$resumeEpoch url=$playUrl")
+                        Log.i(TAG, "Play gen=$playerGeneration fs=$isFullScreen url=$playUrl")
                     } catch (e: Exception) {
                         Log.e(TAG, "factory failed", e)
                         errorMessage = e.message
