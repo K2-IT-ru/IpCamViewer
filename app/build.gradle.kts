@@ -12,8 +12,8 @@ android {
         applicationId = "com.example.ipcamviewer"
         minSdk = 26
         targetSdk = 37
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -76,7 +76,8 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-rtsp:$media3Version")
     implementation("androidx.media3:media3-ui:$media3Version")
 
-    implementation("org.videolan.android:libvlc-all:3.7.7")
+    // Same as working IpCamera app
+    implementation("org.videolan.android:libvlc-all:3.6.5")
 
     implementation("com.seanproctor:onvifcamera:3.0.0-alpha02")
 
