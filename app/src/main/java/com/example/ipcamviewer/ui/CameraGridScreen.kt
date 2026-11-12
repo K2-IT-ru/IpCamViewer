@@ -8,17 +8,23 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material3.AlertDialog
@@ -42,10 +48,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ipcamviewer.data.Camera
+import com.example.ipcamviewer.data.LayoutMode
 import com.example.ipcamviewer.ui.components.CameraPlayer
 import com.example.ipcamviewer.ui.theme.AppThemeMode
 import com.example.ipcamviewer.viewmodel.MainViewModel
@@ -60,6 +68,7 @@ fun CameraGridScreen(
 ) {
     val cameras by viewModel.cameras.collectAsStateWithLifecycle()
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+    val layoutMode by viewModel.layoutMode.collectAsStateWithLifecycle()
     var showAddDialog by remember { mutableStateOf(false) }
     var cameraToDelete by remember { mutableStateOf<Camera?>(null) }
     var cameraToEdit by remember { mutableStateOf<Camera?>(null) }
@@ -70,6 +79,20 @@ fun CameraGridScreen(
             TopAppBar(
                 title = { Text("IP Cameras (${cameras.size})") },
                 actions = {
+                    IconButton(
+                        onClick = {
+                            viewModel.setLayoutMode(
+                                if (layoutMode == LayoutMode.GRID) LayoutMode.COLUMN3
+                                else LayoutMode.GRID
+                            )
+                        }
+                    ) {
+                        Icon(
+                            if (layoutMode == LayoutMode.GRID) Icons.Default.ViewAgenda
+                            else Icons.Default.GridView,
+                            contentDescription = "Режим отображения"
+                        )
+                    }
                     Box {
                         IconButton(onClick = { themeMenu = true }) {
                             Icon(Icons.Default.Palette, contentDescription = "Тема")
@@ -111,6 +134,30 @@ fun CameraGridScreen(
                                     themeMenu = false
                                 }
                             )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        if (layoutMode == LayoutMode.GRID) "● Плитки"
+                                        else "Плитки"
+                                    )
+                                },
+                                onClick = {
+                                    viewModel.setLayoutMode(LayoutMode.GRID)
+                                    themeMenu = false
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        if (layoutMode == LayoutMode.COLUMN3) "● 3 по вертикали"
+                                        else "3 по вертикали"
+                                    )
+                                },
+                                onClick = {
+                                    viewModel.setLayoutMode(LayoutMode.COLUMN3)
+                                    themeMenu = false
+                                }
+                            )
                         }
                     }
                     IconButton(onClick = onOpenWireGuard) {
@@ -148,6 +195,50 @@ fun CameraGridScreen(
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+            }
+        } else if (layoutMode == LayoutMode.COLUMN3) {
+            val screenH = LocalConfiguration.current.screenHeightDp.dp
+            val topPad = padding.calculateTopPadding()
+            val bottomPad = padding.calculateBottomPadding()
+            val rowH = ((screenH - topPad - bottomPad) / 3f).coerceAtLeast(120.dp)
+
+            LazyColumn(
+                contentPadding = PaddingValues(
+                    top = topPad,
+                    bottom = bottomPad,
+                    start = 2.dp,
+                    end = 2.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                items(cameras, key = { it.id }) { camera ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(rowH)
+                            .combinedClickable(
+                                onClick = { onCameraClick(camera) },
+                                onLongClick = { cameraToEdit = camera }
+                            )
+                    ) {
+                        CameraPlayer(
+                            camera = camera,
+                            modifier = Modifier.fillMaxSize(),
+                            isFullScreen = false
+                        )
+                        IconButton(
+                            onClick = { cameraToDelete = camera },
+                            modifier = Modifier.align(Alignment.TopEnd)
+                        ) {
+                            Icon(
+                                Icons.Default.Delete,
+                                contentDescription = "Удалить",
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
                 }
             }
         } else {
@@ -257,10 +348,6 @@ private fun EditCameraDialog(
         title = { Text("Изменить камеру") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "В URL с stream=0/1: превью = субпоток, полный экран = основной",
-                    style = MaterialTheme.typography.bodySmall
-                )
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.ipcamviewer.data.Camera
 import com.example.ipcamviewer.data.CameraRepository
 import com.example.ipcamviewer.data.DiscoveredCamera
+import com.example.ipcamviewer.data.LayoutMode
 import com.example.ipcamviewer.data.OnvifHelper
 import com.example.ipcamviewer.data.PlayerEngine
 import com.example.ipcamviewer.data.ThemePreferences
@@ -29,6 +30,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val themeMode: StateFlow<AppThemeMode> = themePrefs.themeMode
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppThemeMode.DARK)
 
+    val layoutMode: StateFlow<LayoutMode> = themePrefs.layoutMode
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), LayoutMode.GRID)
+
     private val _isDiscovering = MutableStateFlow(false)
     val isDiscovering: StateFlow<Boolean> = _isDiscovering.asStateFlow()
 
@@ -43,6 +47,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setThemeMode(mode: AppThemeMode) {
         viewModelScope.launch { themePrefs.setThemeMode(mode) }
+    }
+
+    fun setLayoutMode(mode: LayoutMode) {
+        viewModelScope.launch { themePrefs.setLayoutMode(mode) }
     }
 
     fun addCamera(name: String, rtspUrl: String, username: String = "", password: String = "") {
@@ -68,7 +76,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         stream: Int = 0
     ) {
         viewModelScope.launch {
-            // Store main stream (0); preview switches to sub (1) automatically
             val url = Camera.techageRtspUnderscore(host, username, password, channel, 0)
             val h = host.trim().substringBefore(":")
             repository.addCamera(
