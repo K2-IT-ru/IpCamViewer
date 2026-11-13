@@ -47,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,6 +58,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ipcamviewer.data.Camera
 import com.example.ipcamviewer.data.LayoutMode
@@ -82,8 +84,8 @@ fun CameraGridScreen(
 
     var fullScreenCamera by remember { mutableStateOf<Camera?>(null) }
     var wasInFullScreen by remember { mutableStateOf(false) }
-    var gridPlayersActive by remember { mutableStateOf(true) }
-    var playerGeneration by remember { mutableIntStateOf(0) }
+    // Bumping this destroys Lazy list items the same way switching grid layout does
+    var gridRemount by remember { mutableIntStateOf(0) }
 
     val activity = LocalContext.current as? Activity
     DisposableEffect(fullScreenCamera) {
@@ -96,13 +98,10 @@ fun CameraGridScreen(
     LaunchedEffect(fullScreenCamera) {
         if (fullScreenCamera != null) {
             wasInFullScreen = true
-            gridPlayersActive = false
         } else if (wasInFullScreen) {
-            // After fullscreen: give camera time to drop RTSP session, then restart grid
-            gridPlayersActive = false
-            delay(500)
-            playerGeneration += 1
-            gridPlayersActive = true
+            // Same effect as manually switching grid mode
+            delay(300)
+            gridRemount += 1
         }
     }
 
@@ -119,7 +118,14 @@ fun CameraGridScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("IP Cameras (${cameras.size})") },
+                title = {
+                    Text(
+                        text = "IP Cameras (${cameras.size})",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontSize = 16.sp,
+                        maxLines = 1
+                    )
+                },
                 actions = {
                     IconButton(
                         onClick = {
@@ -215,95 +221,106 @@ fun CameraGridScreen(
                     )
                 }
             }
-        } else if (layoutMode == LayoutMode.COLUMN3) {
-            val screenH = LocalConfiguration.current.screenHeightDp.dp
-            val topPad = padding.calculateTopPadding()
-            val bottomPad = padding.calculateBottomPadding()
-            val rowH = ((screenH - topPad - bottomPad) / 3f).coerceAtLeast(120.dp)
+        } else {
+            // key(gridRemount) fully drops Lazy list — same as switching layout mode
+            key(gridRemount, layoutMode) {
+                if (layoutMode == LayoutMode.COLUMN3) {
+                    val screenH = LocalConfiguration.current.screenHeightDp.dp
+                    val topPad = padding.calculateTopPadding()
+                    val bottomPad = padding.calculateBottomPadding()
+                    val rowH = ((screenH - topPad - bottomPad) / 3f).coerceAtLeast(120.dp)
 
-            LazyColumn(
-                contentPadding = PaddingValues(
-                    top = topPad,
-                    bottom = bottomPad,
-                    start = 2.dp,
-                    end = 2.dp
-                ),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-                modifier = Modifier.fillMaxSize()
-            ) {
-                items(cameras, key = { it.id }) { camera ->
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(rowH)
-                            .combinedClickable(
-                                onClick = { fullScreenCamera = camera },
-                                onLongClick = { cameraToEdit = camera }
-                            )
+                    LazyColumn(
+                        contentPadding = PaddingValues(
+                            top = topPad,
+                            bottom = bottomPad,
+                            start = 2.dp,
+                            end = 2.dp
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        modifier = Modifier.fillMaxSize()
                     ) {
-                        CameraPlayer(
-                            camera = camera,
-                            modifier = Modifier.fillMaxSize(),
-                            isFullScreen = false,
-                            active = gridPlayersActive,
-                            playerGeneration = playerGeneration
-                        )
-                        IconButton(
-                            onClick = { cameraToDelete = camera },
-                            modifier = Modifier.align(Alignment.TopEnd)
-                        ) {
-                            Icon(
-                                Icons.Default.Delete,
-                                contentDescription = "Удалить",
-                                tint = MaterialTheme.colorScheme.error
-                            )
+                        items(
+                            items = cameras,
+                            key = { "${it.id}-r$gridRemount" }
+                        ) { camera ->
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(rowH)
+                                    .combinedClickable(
+                                        onClick = { fullScreenCamera = camera },
+                                        onLongClick = { cameraToEdit = camera }
+                                    )
+                            ) {
+                                CameraPlayer(
+                                    camera = camera,
+                                    modifier = Modifier.fillMaxSize(),
+                                    isFullScreen = false,
+                                    active = true,
+                                    playerGeneration = gridRemount
+                                )
+                                IconButton(
+                                    onClick = { cameraToDelete = camera },
+                                    modifier = Modifier.align(Alignment.TopEnd)
+                                ) {
+                                    Icon(
+                                        Icons.Default.Delete,
+                                        contentDescription = "Удалить",
+                                        tint = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                            }
                         }
                     }
-                }
-            }
-        } else {
-            val columns = when {
-                cameras.size == 1 -> 1
-                cameras.size <= 4 -> 2
-                cameras.size <= 9 -> 3
-                else -> 4
-            }
+                } else {
+                    val columns = when {
+                        cameras.size == 1 -> 1
+                        cameras.size <= 4 -> 2
+                        cameras.size <= 9 -> 3
+                        else -> 4
+                    }
 
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(columns),
-                contentPadding = PaddingValues(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-            ) {
-                items(cameras, key = { it.id }) { camera ->
-                    Box(
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(columns),
+                        contentPadding = PaddingValues(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(16f / 9f)
-                            .combinedClickable(
-                                onClick = { fullScreenCamera = camera },
-                                onLongClick = { cameraToEdit = camera }
-                            )
+                            .fillMaxSize()
+                            .padding(padding)
                     ) {
-                        CameraPlayer(
-                            camera = camera,
-                            modifier = Modifier.fillMaxSize(),
-                            isFullScreen = false,
-                            active = gridPlayersActive,
-                            playerGeneration = playerGeneration
-                        )
-                        IconButton(
-                            onClick = { cameraToDelete = camera },
-                            modifier = Modifier.align(Alignment.TopEnd)
-                        ) {
-                            Icon(
-                                Icons.Default.Delete,
-                                contentDescription = "Удалить",
-                                tint = MaterialTheme.colorScheme.error
-                            )
+                        items(
+                            items = cameras,
+                            key = { "${it.id}-r$gridRemount" }
+                        ) { camera ->
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(16f / 9f)
+                                    .combinedClickable(
+                                        onClick = { fullScreenCamera = camera },
+                                        onLongClick = { cameraToEdit = camera }
+                                    )
+                            ) {
+                                CameraPlayer(
+                                    camera = camera,
+                                    modifier = Modifier.fillMaxSize(),
+                                    isFullScreen = false,
+                                    active = true,
+                                    playerGeneration = gridRemount
+                                )
+                                IconButton(
+                                    onClick = { cameraToDelete = camera },
+                                    modifier = Modifier.align(Alignment.TopEnd)
+                                ) {
+                                    Icon(
+                                        Icons.Default.Delete,
+                                        contentDescription = "Удалить",
+                                        tint = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                            }
                         }
                     }
                 }
