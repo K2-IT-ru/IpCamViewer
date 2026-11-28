@@ -6,8 +6,10 @@
 
 Android-приложение для просмотра **IP-камер** — сетка, ONVIF, PTZ, встроенный WireGuard, плеер VLC.
 
+Цель приложения — обеспечить независимость от сторонних решений вроде iCSee и XMeye. В первую очередь оно ориентировано на работу с IP-камерами Techage.
+
 [![Release](https://img.shields.io/github/v/release/K2-IT-ru/IpCamViewer?label=Release)](https://github.com/K2-IT-ru/IpCamViewer/releases/latest)
-[![Android](https://img.shields.io/badge/Android-8.0%2B-green)](#требования)
+[![Android](https://img.shields.io/badge/Android-8.0%2B-green)](#установка)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 **[Скачать APK](https://github.com/K2-IT-ru/IpCamViewer/releases/latest)** · [English](README.en.md)
@@ -80,45 +82,6 @@ Android-приложение для просмотра **IP-камер** — с�
 В `AllowedIPs` укажите подсеть камер или `0.0.0.0/0`.
 
 Ключи в приложении **не** генерируются — нужен готовый конфиг от администратора VPN.
-
----
-
-## Сборка из исходников
-
-**Android Studio**
-
-```text
-File → Open → папка проекта → Sync → Run
-```
-
-**Терминал**
-
-```bash
-echo "sdk.dir=$HOME/Android/Sdk" > local.properties
-./gradlew assembleDebug
-# → app/build/outputs/apk/debug/app-debug.apk
-```
-
-**CI**
-
-- Push в `main` → **Build APK** (артефакт, 3 дня)
-- Тег `v1.0.0` или **Actions → Release APK** → **Release** с APK
-- **Actions → Cleanup Artifacts** — принудительная очистка артефактов и кэша
-
----
-
-## Стек
-
-Kotlin · Jetpack Compose · Material 3 · LibVLC · Media3 · ONVIF · WireGuard · AGP 9.4 · compileSdk 37
-
----
-
-## Замечания
-
-- Лучше **реальный телефон** (multicast и RTSP на эмуляторе часто плохие).
-- Debug APK с отладочной подписью — для себя нормально, в Play Store так нельзя.
-- Не все камеры поддерживают ONVIF PTZ.
-- Для Techage/XMeye предпочтительны стабильные RTSP URL (`stream=0` / `stream=1`).
 
 ---
 
