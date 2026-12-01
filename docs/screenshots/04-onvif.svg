@@ -1,19 +1,52 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="360" height="720" viewBox="0 0 360 720">
-  <rect width="360" height="720" rx="28" fill="#0d1117"/>
-  <rect x="12" y="12" width="336" height="696" rx="22" fill="#161b22"/>
-  <rect x="12" y="52" width="336" height="48" fill="#21262d"/>
-  <text x="28" y="82" fill="#f0f6fc" font-family="system-ui,sans-serif" font-size="16">← ONVIF discovery</text>
-  <rect x="24" y="120" width="312" height="44" rx="12" fill="#238636"/>
-  <text x="120" y="147" fill="#fff" font-family="system-ui,sans-serif" font-size="14">Scan network</text>
-  <text x="28" y="190" fill="#8b949e" font-family="system-ui,sans-serif" font-size="12">Found devices</text>
-  <rect x="24" y="206" width="312" height="64" rx="12" fill="#21262d"/>
-  <text x="40" y="232" fill="#f0f6fc" font-family="system-ui,sans-serif" font-size="14">192.168.1.64</text>
-  <text x="40" y="252" fill="#8b949e" font-family="system-ui,sans-serif" font-size="12">Hikvision · NetworkVideoTransmitter</text>
-  <rect x="24" y="280" width="312" height="64" rx="12" fill="#21262d"/>
-  <text x="40" y="306" fill="#f0f6fc" font-family="system-ui,sans-serif" font-size="14">192.168.1.70</text>
-  <text x="40" y="326" fill="#8b949e" font-family="system-ui,sans-serif" font-size="12">Dahua · IPC-HFW</text>
-  <rect x="24" y="354" width="312" height="64" rx="12" fill="#21262d"/>
-  <text x="40" y="380" fill="#f0f6fc" font-family="system-ui,sans-serif" font-size="14">192.168.1.88</text>
-  <text x="40" y="400" fill="#8b949e" font-family="system-ui,sans-serif" font-size="12">Generic ONVIF</text>
-  <text x="90" y="700" fill="#484f58" font-family="system-ui,sans-serif" font-size="11">ONVIF discovery</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="740" viewBox="0 0 360 740">
+  <defs>
+    <clipPath id="phone"><rect width="360" height="740" rx="36"/></clipPath>
+  </defs>
+  <rect width="360" height="740" rx="36" fill="#121212"/>
+  <g clip-path="url(#phone)">
+    <rect width="360" height="28" fill="#0B1A33"/>
+    <text x="24" y="19" fill="#90CAF9" font-family="sans-serif" font-size="11">9:41</text>
+    <rect y="28" width="360" height="52" fill="#1E1E1E"/>
+    <path d="M24 54 l-10 -8 v16 z" fill="#E0E0E0"/>
+    <text x="48" y="60" fill="#E0E0E0" font-family="sans-serif" font-size="16" font-weight="600">ONVIF Discovery</text>
+    <!-- search -->
+    <rect x="16" y="100" width="328" height="48" rx="24" fill="#90CAF9"/>
+    <text x="110" y="130" fill="#0D1B2A" font-family="sans-serif" font-size="15" font-weight="600">Сканировать сеть</text>
+    <text x="20" y="172" fill="#9e9e9e" font-family="sans-serif" font-size="12">Найдено: 3 камеры</text>
+    <!-- results -->
+    <g font-family="sans-serif">
+      <rect x="16" y="188" width="328" height="72" rx="12" fill="#1E1E1E"/>
+      <circle cx="48" cy="224" r="16" fill="#0B1A33" stroke="#22D3EE" stroke-width="1.5"/>
+      <circle cx="48" cy="224" r="5" fill="#22D3EE"/>
+      <text x="76" y="216" fill="#E0E0E0" font-size="14">192.168.1.64</text>
+      <text x="76" y="236" fill="#9e9e9e" font-size="11">Techage · ONVIF</text>
+      <rect x="260" y="208" width="68" height="32" rx="16" fill="#90CAF9"/>
+      <text x="274" y="228" fill="#0D1B2A" font-size="12" font-weight="600">Добавить</text>
+
+      <rect x="16" y="272" width="328" height="72" rx="12" fill="#1E1E1E"/>
+      <circle cx="48" cy="308" r="16" fill="#0B1A33" stroke="#22D3EE" stroke-width="1.5"/>
+      <circle cx="48" cy="308" r="5" fill="#22D3EE"/>
+      <text x="76" y="300" fill="#E0E0E0" font-size="14">192.168.1.65</text>
+      <text x="76" y="320" fill="#9e9e9e" font-size="11">XMeye · ONVIF</text>
+      <rect x="260" y="292" width="68" height="32" rx="16" fill="#90CAF9"/>
+      <text x="274" y="312" fill="#0D1B2A" font-size="12" font-weight="600">Добавить</text>
+
+      <rect x="16" y="356" width="328" height="72" rx="12" fill="#1E1E1E"/>
+      <circle cx="48" cy="392" r="16" fill="#0B1A33" stroke="#22D3EE" stroke-width="1.5"/>
+      <circle cx="48" cy="392" r="5" fill="#22D3EE"/>
+      <text x="76" y="384" fill="#E0E0E0" font-size="14">192.168.1.70</text>
+      <text x="76" y="404" fill="#9e9e9e" font-size="11">IP Camera · ONVIF</text>
+      <rect x="260" y="376" width="68" height="32" rx="16" fill="#90CAF9"/>
+      <text x="274" y="396" fill="#0D1B2A" font-size="12" font-weight="600">Добавить</text>
+    </g>
+    <!-- credentials hint -->
+    <rect x="16" y="450" width="328" height="90" rx="12" fill="#1A1A1A" stroke="#333"/>
+    <text x="28" y="478" fill="#9e9e9e" font-family="sans-serif" font-size="12">Логин / пароль для ONVIF</text>
+    <rect x="28" y="490" width="140" height="32" rx="8" fill="#121212" stroke="#444"/>
+    <text x="40" y="510" fill="#777" font-family="sans-serif" font-size="12">admin</text>
+    <rect x="180" y="490" width="148" height="32" rx="8" fill="#121212" stroke="#444"/>
+    <text x="192" y="510" fill="#777" font-family="sans-serif" font-size="12">••••••••</text>
+    <rect x="130" y="720" width="100" height="4" rx="2" fill="#444"/>
+  </g>
+  <rect x="1" y="1" width="358" height="738" rx="35" fill="none" stroke="#333" stroke-width="2"/>
 </svg>

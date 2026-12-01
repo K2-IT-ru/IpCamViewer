@@ -1,33 +1,51 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="360" height="720" viewBox="0 0 360 720">
-  <rect width="360" height="720" rx="28" fill="#0d1117"/>
-  <rect x="12" y="12" width="336" height="696" rx="22" fill="#161b22"/>
-  <!-- status bar -->
-  <text x="28" y="42" fill="#8b949e" font-family="system-ui,sans-serif" font-size="12">9:41</text>
-  <text x="300" y="42" fill="#8b949e" font-family="system-ui,sans-serif" font-size="12">100%</text>
-  <!-- top bar -->
-  <rect x="12" y="52" width="336" height="48" fill="#21262d"/>
-  <text x="28" y="82" fill="#f0f6fc" font-family="system-ui,sans-serif" font-size="18" font-weight="600">IP Cam Viewer</text>
-  <circle cx="280" cy="76" r="14" fill="#30363d"/>
-  <text x="274" y="81" fill="#58a6ff" font-family="system-ui,sans-serif" font-size="14">+</text>
-  <circle cx="318" cy="76" r="14" fill="#30363d"/>
-  <text x="311" y="81" fill="#58a6ff" font-family="system-ui,sans-serif" font-size="12">🔍</text>
-  <!-- 2x2 grid -->
-  <rect x="24" y="116" width="150" height="112" rx="10" fill="#010409" stroke="#30363d"/>
-  <text x="70" y="170" fill="#8b949e" font-family="system-ui,sans-serif" font-size="13">Cam 1</text>
-  <text x="52" y="190" fill="#3fb950" font-family="system-ui,sans-serif" font-size="11">● Live</text>
-  <rect x="186" y="116" width="150" height="112" rx="10" fill="#010409" stroke="#30363d"/>
-  <text x="232" y="170" fill="#8b949e" font-family="system-ui,sans-serif" font-size="13">Cam 2</text>
-  <text x="214" y="190" fill="#3fb950" font-family="system-ui,sans-serif" font-size="11">● Live</text>
-  <rect x="24" y="240" width="150" height="112" rx="10" fill="#010409" stroke="#30363d"/>
-  <text x="70" y="294" fill="#8b949e" font-family="system-ui,sans-serif" font-size="13">Cam 3</text>
-  <text x="52" y="314" fill="#d29922" font-family="system-ui,sans-serif" font-size="11">● Connecting</text>
-  <rect x="186" y="240" width="150" height="112" rx="10" fill="#010409" stroke="#30363d"/>
-  <text x="222" y="294" fill="#8b949e" font-family="system-ui,sans-serif" font-size="13">Yard</text>
-  <text x="214" y="314" fill="#3fb950" font-family="system-ui,sans-serif" font-size="11">● Live</text>
-  <!-- bottom actions -->
-  <rect x="24" y="620" width="150" height="44" rx="12" fill="#238636"/>
-  <text x="58" y="647" fill="#ffffff" font-family="system-ui,sans-serif" font-size="14">Add camera</text>
-  <rect x="186" y="620" width="150" height="44" rx="12" fill="#21262d" stroke="#30363d"/>
-  <text x="218" y="647" fill="#58a6ff" font-family="system-ui,sans-serif" font-size="14">WireGuard</text>
-  <text x="110" y="700" fill="#484f58" font-family="system-ui,sans-serif" font-size="11">Home · grid 2×2</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="740" viewBox="0 0 360 740">
+  <defs>
+    <linearGradient id="sky1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1e3a5f"/><stop offset="1" stop-color="#0b1a33"/></linearGradient>
+    <linearGradient id="sky2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2d4a3e"/><stop offset="1" stop-color="#0f1f18"/></linearGradient>
+    <clipPath id="phone"><rect x="0" y="0" width="360" height="740" rx="36"/></clipPath>
+  </defs>
+  <rect width="360" height="740" rx="36" fill="#121212"/>
+  <g clip-path="url(#phone)">
+    <!-- status bar -->
+    <rect width="360" height="28" fill="#0B1A33"/>
+    <text x="24" y="19" fill="#90CAF9" font-family="sans-serif" font-size="11">9:41</text>
+    <text x="300" y="19" fill="#90CAF9" font-family="sans-serif" font-size="11">LTE</text>
+    <!-- app bar -->
+    <rect y="28" width="360" height="52" fill="#1E1E1E"/>
+    <text x="16" y="60" fill="#E0E0E0" font-family="sans-serif" font-size="15" font-weight="600">IP Cameras (4)</text>
+    <!-- action icons -->
+    <g fill="none" stroke="#90CAF9" stroke-width="1.6">
+      <rect x="210" y="42" width="16" height="12" rx="1"/><path d="M214 42v-2h8v2"/>
+      <circle cx="248" cy="48" r="7"/><path d="M245 48h6M248 45v6"/>
+      <path d="M272 44h10v8h-10z"/><path d="M275 44v-2h4v2"/>
+      <circle cx="308" cy="48" r="6"/><path d="M308 45v3l2 2"/>
+    </g>
+    <!-- grid 2x2 -->
+    <g>
+      <!-- cam 1 -->
+      <rect x="8" y="88" width="170" height="96" rx="6" fill="url(#sky1)"/>
+      <circle cx="60" cy="125" r="10" fill="#7dd3fc" opacity="0.5"/>
+      <rect x="100" y="140" width="50" height="28" fill="#1a2a40" opacity="0.7"/>
+      <text x="14" y="175" fill="#fff" font-family="sans-serif" font-size="10" opacity="0.85">Gate</text>
+      <!-- cam 2 -->
+      <rect x="182" y="88" width="170" height="96" rx="6" fill="url(#sky2)"/>
+      <ellipse cx="250" cy="130" rx="40" ry="14" fill="#3d5c4a" opacity="0.6"/>
+      <text x="188" y="175" fill="#fff" font-family="sans-serif" font-size="10" opacity="0.85">Yard</text>
+      <!-- cam 3 -->
+      <rect x="8" y="190" width="170" height="96" rx="6" fill="#152238"/>
+      <rect x="30" y="210" width="80" height="50" fill="#2a4060" opacity="0.5"/>
+      <circle cx="140" cy="230" r="14" fill="#ef4444" opacity="0.35"/>
+      <text x="14" y="277" fill="#fff" font-family="sans-serif" font-size="10" opacity="0.85">Parking</text>
+      <!-- cam 4 -->
+      <rect x="182" y="190" width="170" height="96" rx="6" fill="#1a1520"/>
+      <path d="M200 250 L280 220 L320 270 L210 275 Z" fill="#3a3050" opacity="0.5"/>
+      <text x="188" y="277" fill="#fff" font-family="sans-serif" font-size="10" opacity="0.85">Driveway</text>
+    </g>
+    <!-- FAB -->
+    <circle cx="310" cy="660" r="28" fill="#90CAF9"/>
+    <path d="M310 648 v24 M298 660 h24" stroke="#0D1B2A" stroke-width="3" stroke-linecap="round"/>
+    <!-- home indicator -->
+    <rect x="130" y="720" width="100" height="4" rx="2" fill="#444"/>
+  </g>
+  <rect x="1" y="1" width="358" height="738" rx="35" fill="none" stroke="#333" stroke-width="2"/>
 </svg>
