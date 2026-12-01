@@ -29,8 +29,6 @@ The goal of the app is independence from third-party solutions such as iCSee and
 |:----:|:----------------:|:---------:|:-----:|
 | Home multi-cam view | Controls overlay | Config / connect | LAN scan |
 
-> UI mockups. You can replace files in `docs/screenshots/` with real device screenshots (PNG/JPG).
-
 ---
 
 ## Install
@@ -50,11 +48,11 @@ The goal of the app is independence from third-party solutions such as iCSee and
 - **RTSP** — add any stream URL (incl. Techage / XMeye)
 - **VLC** — H.264 / H.265, RTSP over TCP
 - **ExoPlayer** — optional per camera
-- **Fullscreen** — tap a tile; rotation supported
+- **Fullscreen** — tap a tile; rotation supported; sound off by default
 - **PTZ** — pan / tilt / zoom (ONVIF ContinuousMove)
-- **WireGuard** — VPN inside the app
+- **WireGuard** — VPN inside the app, optional auto-start
 - **Saved list** — cameras stored locally
-- **Themes** — dark, system, terminal
+- **Themes** — dark, system
 
 ---
 
@@ -65,7 +63,8 @@ The goal of the app is independence from third-party solutions such as iCSee and
 | Add camera | **+** → Techage / RTSP URL |
 | Find cameras | **🔍** → ONVIF → login / password |
 | Fullscreen | Tap a camera tile |
-| VPN | **🔑** → paste or open config → Connect |
+| Sound | Fullscreen — speaker icon |
+| VPN | **🔑** → config → Connect; “Start with app” |
 | PTZ | In fullscreen, hold arrows / zoom |
 | Layout mode | Grid icon / “3 vertical” |
 
@@ -78,6 +77,7 @@ No separate VPN app needed.
 1. Open the key icon on the home screen.
 2. Paste a config or open a file.
 3. Tap **Connect** and allow the system VPN permission.
+4. Optionally enable **Start with app** — VPN connects on next launch (after the first manual permission).
 
 Use `AllowedIPs` for the camera subnet (or `0.0.0.0/0`).
 
