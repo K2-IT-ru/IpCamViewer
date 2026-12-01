@@ -1,0 +1,44 @@
+name: Apply Branding Assets
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Decode branding zip and install into res/
+        run: |
+          python3 << 'PY'
+          import base64, zipfile, io
+          from pathlib import Path
+          parts = sorted(Path("tools/branding").glob("part_*.b64"))
+          if not parts:
+              raise SystemExit("no branding parts found")
+          data = "".join(p.read_text().strip() for p in parts)
+          raw = base64.b64decode(data)
+          with zipfile.ZipFile(io.BytesIO(raw)) as z:
+              z.extractall(".")
+          print("Extracted branding files:")
+          for p in sorted(Path(".").rglob("*")):
+              if p.is_file() and ("mipmap" in str(p) or "drawable-nodpi" in str(p) or "playstore" in str(p)):
+                  print(f"  {p} ({p.stat().st_size} bytes)")
+          PY
+
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A app/src/main/res docs/store
+          if git diff --staged --quiet; then
+            echo "No changes"
+          else
+            git commit -m "Apply branding: launcher icons and splash assets"
+            git push
+          fi
