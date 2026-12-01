@@ -29,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -62,6 +63,7 @@ fun WireGuardScreen(
     val state by wgManager.state.collectAsStateWithLifecycle()
     val status by wgManager.statusMessage.collectAsStateWithLifecycle()
     val configText by wgManager.configText.collectAsStateWithLifecycle()
+    val autoStart by wgManager.autoStart.collectAsStateWithLifecycle()
     var importError by remember { mutableStateOf<String?>(null) }
 
     val vpnPermissionLauncher = rememberLauncherForActivityResult(
@@ -149,6 +151,28 @@ fun WireGuardScreen(
 
             status?.let {
                 Text(text = it, style = MaterialTheme.typography.bodyMedium)
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Запускать с приложением",
+                        style = MaterialTheme.typography.bodyLarge
+                    )
+                    Text(
+                        text = "Подключать VPN при старте (если есть разрешение)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = autoStart,
+                    onCheckedChange = { wgManager.setAutoStart(it) }
+                )
             }
 
             Row(

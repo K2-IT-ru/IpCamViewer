@@ -13,6 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -21,7 +22,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.ipcamviewer.data.Camera
@@ -38,9 +38,9 @@ fun VlcPlayer(
     modifier: Modifier = Modifier,
     isFullScreen: Boolean = false,
     active: Boolean = true,
-    playerGeneration: Int = 0
+    playerGeneration: Int = 0,
+    soundEnabled: Boolean = false
 ) {
-    val context = LocalContext.current
     var isLoading by remember(camera.id, isFullScreen, playerGeneration) { mutableStateOf(true) }
     var errorMessage by remember(camera.id, isFullScreen, playerGeneration) { mutableStateOf<String?>(null) }
     var urlIndex by remember(camera.id, isFullScreen, playerGeneration) { mutableIntStateOf(0) }
@@ -50,6 +50,19 @@ fun VlcPlayer(
     }
 
     val holder = remember { PlayerHolder() }
+
+    // Apply mute/volume without recreating player
+    LaunchedEffect(soundEnabled, isFullScreen) {
+        val vol = when {
+            !isFullScreen -> 0
+            soundEnabled -> 100
+            else -> 0
+        }
+        try {
+            holder.player?.volume = vol
+        } catch (_: Exception) {
+        }
+    }
 
     DisposableEffect(camera.id, isFullScreen, playerGeneration, active) {
         if (!active) {
@@ -94,9 +107,8 @@ fun VlcPlayer(
                             media.setHWDecoderEnabled(true, false)
                             player.media = media
                             media.release()
-                            player.volume = if (isFullScreen) 100 else 0
+                            player.volume = if (isFullScreen && soundEnabled) 100 else 0
                             player.play()
-                            // If still not playing after 4s — next URL
                             mainHandler.postDelayed({
                                 if (holder.player === player && holder.playing.not()) {
                                     Log.w(TAG, "timeout $index")
@@ -118,6 +130,7 @@ fun VlcPlayer(
                                     isLoading = false
                                     errorMessage = null
                                     mainHandler.removeCallbacksAndMessages(null)
+                                    player.volume = if (isFullScreen && soundEnabled) 100 else 0
                                 }
                                 MediaPlayer.Event.EncounteredError -> {
                                     holder.playing = false

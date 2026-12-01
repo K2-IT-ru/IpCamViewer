@@ -11,7 +11,8 @@ fun CameraPlayer(
     modifier: Modifier = Modifier,
     isFullScreen: Boolean = false,
     active: Boolean = true,
-    playerGeneration: Int = 0
+    playerGeneration: Int = 0,
+    soundEnabled: Boolean = false
 ) {
     when (camera.playerEngine) {
         PlayerEngine.VLC -> VlcPlayer(
@@ -19,7 +20,8 @@ fun CameraPlayer(
             modifier = modifier,
             isFullScreen = isFullScreen,
             active = active,
-            playerGeneration = playerGeneration
+            playerGeneration = playerGeneration,
+            soundEnabled = soundEnabled
         )
         PlayerEngine.EXO -> ExoCameraPlayer(
             camera = camera,

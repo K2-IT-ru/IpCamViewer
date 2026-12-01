@@ -28,6 +28,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         wgManager = WireGuardManager(applicationContext)
+        wgManager.tryAutoConnect()
         enableEdgeToEdge()
         setContent {
             val viewModel: MainViewModel = viewModel()
@@ -75,6 +76,8 @@ class MainActivity : ComponentActivity() {
         if (isFinishing) {
             try {
                 if (::wgManager.isInitialized) {
+                    // Keep VPN if user enabled auto-start (reconnect on next launch)
+                    // Always tear down on exit to avoid orphaned tunnel without UI
                     wgManager.disconnectBlocking()
                 }
             } catch (_: Exception) {

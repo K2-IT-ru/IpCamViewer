@@ -17,7 +17,7 @@ class ThemePreferences(private val context: Context) {
     val themeMode: Flow<AppThemeMode> = context.themeDataStore.data.map { prefs ->
         when (prefs[THEME_KEY]) {
             "SYSTEM" -> AppThemeMode.SYSTEM
-            "TERMINAL" -> AppThemeMode.TERMINAL
+            // legacy TERMINAL maps to DARK
             else -> AppThemeMode.DARK
         }
     }

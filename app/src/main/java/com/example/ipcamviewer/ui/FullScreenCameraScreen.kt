@@ -13,12 +13,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -56,6 +59,8 @@ fun FullScreenCameraScreen(
     val ptz = remember(camera.id) { PtzController.fromCamera(camera) }
 
     var controlsVisible by remember { mutableStateOf(true) }
+    // Main stream: sound off by default
+    var soundEnabled by remember(camera.id) { mutableStateOf(false) }
 
     LaunchedEffect(controlsVisible) {
         if (controlsVisible) {
@@ -86,7 +91,6 @@ fun FullScreenCameraScreen(
         }
 
         onDispose {
-            // Back to portrait for main grid
             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             if (window != null) {
                 WindowCompat.setDecorFitsSystemWindows(window, true)
@@ -118,7 +122,8 @@ fun FullScreenCameraScreen(
         CameraPlayer(
             camera = camera,
             modifier = Modifier.fillMaxSize(),
-            isFullScreen = true
+            isFullScreen = true,
+            soundEnabled = soundEnabled
         )
 
         AnimatedVisibility(
@@ -145,8 +150,25 @@ fun FullScreenCameraScreen(
                 Text(
                     text = if (camera.hasPtz()) "${camera.name} · PTZ" else camera.name,
                     color = Color.White,
-                    modifier = Modifier.padding(end = 12.dp)
+                    modifier = Modifier.padding(end = 8.dp)
                 )
+                Spacer(modifier = Modifier.weight(1f))
+                IconButton(
+                    onClick = {
+                        soundEnabled = !soundEnabled
+                        controlsVisible = true
+                    }
+                ) {
+                    Icon(
+                        imageVector = if (soundEnabled) {
+                            Icons.AutoMirrored.Filled.VolumeUp
+                        } else {
+                            Icons.AutoMirrored.Filled.VolumeOff
+                        },
+                        contentDescription = if (soundEnabled) "Выключить звук" else "Включить звук",
+                        tint = Color.White
+                    )
+                }
             }
         }
 
