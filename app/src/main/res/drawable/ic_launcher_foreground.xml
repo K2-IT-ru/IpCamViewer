@@ -4,16 +4,59 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+
+    <!-- Soft outer glow rings -->
     <path
-        android:fillColor="#1976D2"
-        android:pathData="M0,0h108v108h-108z"/>
+        android:fillColor="#00000000"
+        android:strokeColor="#1A22D3EE"
+        android:strokeWidth="6"
+        android:pathData="M54,25.5a28.5,28.5 0 1,1 0,57a28.5,28.5 0 1,1 0,-57"/>
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M30,40h48v28h-48z"/>
+        android:fillColor="#00000000"
+        android:strokeColor="#2E22D3EE"
+        android:strokeWidth="3.5"
+        android:pathData="M54,25.5a28.5,28.5 0 1,1 0,57a28.5,28.5 0 1,1 0,-57"/>
+
+    <!-- Main cyan/violet ring -->
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M42,32h24v8h-24z"/>
+        android:fillColor="#00000000"
+        android:strokeColor="#22D3EE"
+        android:strokeWidth="2.4"
+        android:pathData="M54,25.5a28.5,28.5 0 1,1 0,57a28.5,28.5 0 1,1 0,-57"/>
+
+    <!-- Inner dark lens body -->
     <path
-        android:fillColor="#1976D2"
-        android:pathData="M48,50m-6,0a6,6 0,1 1,12 0a6,6 0,1 1,-12 0"/>
+        android:fillColor="#08111F"
+        android:strokeColor="#1F3A66"
+        android:strokeWidth="1.4"
+        android:pathData="M54,31.2a22.8,22.8 0 1,1 0,45.6a22.8,22.8 0 1,1 0,-45.6"/>
+
+    <!-- Radar blades (6) -->
+    <path android:fillColor="#3822D3EE" android:pathData="M54,33.9 L62.5,48.1 L49.5,45.5 Z"/>
+    <path android:fillColor="#3822D3EE" android:pathData="M70.6,42.6 L68.2,58.4 L57.2,51.2 Z"/>
+    <path android:fillColor="#3822D3EE" android:pathData="M70.6,65.4 L57.2,56.8 L68.2,49.6 Z"/>
+    <path android:fillColor="#3822D3EE" android:pathData="M54,74.1 L49.5,62.5 L62.5,59.9 Z"/>
+    <path android:fillColor="#3822D3EE" android:pathData="M37.4,65.4 L39.8,49.6 L50.8,56.8 Z"/>
+    <path android:fillColor="#3822D3EE" android:pathData="M37.4,42.6 L50.8,51.2 L39.8,58.4 Z"/>
+
+    <!-- Pupil -->
+    <path
+        android:fillColor="#1D4ED8"
+        android:pathData="M54,45.9a8.1,8.1 0 1,1 0,16.2a8.1,8.1 0 1,1 0,-16.2"/>
+    <path
+        android:fillColor="#7DD3FC"
+        android:pathData="M54,47.5a4.2,4.2 0 1,1 0,8.4a4.2,4.2 0 1,1 0,-8.4"/>
+
+    <!-- Highlight -->
+    <path
+        android:fillColor="#E6FFFFFF"
+        android:pathData="M51.4,49.2a1.8,1.8 0 1,1 0,3.6a1.8,1.8 0 1,1 0,-3.6"/>
+
+    <!-- REC indicator -->
+    <path
+        android:fillColor="#47EF4444"
+        android:pathData="M74.8,27a6.2,6.2 0 1,1 0,12.4a6.2,6.2 0 1,1 0,-12.4"/>
+    <path
+        android:fillColor="#EF4444"
+        android:pathData="M74.8,29.4a3.8,3.8 0 1,1 0,7.6a3.8,3.8 0 1,1 0,-7.6"/>
 </vector>

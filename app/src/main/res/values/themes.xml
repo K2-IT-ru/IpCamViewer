@@ -2,11 +2,14 @@
 <resources>
     <style name="Theme.IpCamViewer" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:statusBarColor">@color/splash_background</item>
-        <item name="android:navigationBarColor">@color/splash_background</item>
+        name="android:navigationBarColor">@color/splash_background</item>
         <item name="android:windowBackground">@color/splash_background</item>
     </style>
 
+    <!-- Cold-start splash: dark bg + centered logo until first Compose frame -->
     <style name="Theme.IpCamViewer.Splash" parent="Theme.IpCamViewer">
-        <item name="android:windowBackground">@color/splash_background</item>
+        <item name="android:windowBackground">@drawable/splash_background</item>
+        <item name="android:statusBarColor">@color/splash_background</item>
+        <item name="android:navigationBarColor">@color/splash_background</item>
     </style>
 </resources>
