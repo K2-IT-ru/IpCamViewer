@@ -84,7 +84,6 @@ fun CameraGridScreen(
 
     var fullScreenCamera by remember { mutableStateOf<Camera?>(null) }
     var wasInFullScreen by remember { mutableStateOf(false) }
-    // Bumping this destroys Lazy list items the same way switching grid layout does
     var gridRemount by remember { mutableIntStateOf(0) }
 
     val activity = LocalContext.current as? Activity
@@ -99,7 +98,6 @@ fun CameraGridScreen(
         if (fullScreenCamera != null) {
             wasInFullScreen = true
         } else if (wasInFullScreen) {
-            // Same effect as manually switching grid mode
             delay(300)
             gridRemount += 1
         }
@@ -161,18 +159,6 @@ fun CameraGridScreen(
                             DropdownMenuItem(
                                 text = {
                                     Text(
-                                        if (themeMode == AppThemeMode.TERMINAL) "● Terminal"
-                                        else "Terminal (зелёный)"
-                                    )
-                                },
-                                onClick = {
-                                    viewModel.setThemeMode(AppThemeMode.TERMINAL)
-                                    themeMenu = false
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
                                         if (themeMode == AppThemeMode.SYSTEM) "● Системная"
                                         else "Системная"
                                     )
@@ -222,7 +208,6 @@ fun CameraGridScreen(
                 }
             }
         } else {
-            // key(gridRemount) fully drops Lazy list — same as switching layout mode
             key(gridRemount, layoutMode) {
                 if (layoutMode == LayoutMode.COLUMN3) {
                     val screenH = LocalConfiguration.current.screenHeightDp.dp
