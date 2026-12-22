@@ -85,13 +85,6 @@ Keys are **not** generated in this app — use a ready config from your VPN admi
 
 ---
 
-## Credits
-
-- **K2-IT-ru** — author & maintainer
-- **Grok (xAI)** — AI assistance with code, architecture and documentation
-
----
-
 ## License
 
 [MIT](LICENSE) © 2026 K2-IT-ru  
