@@ -1,1 +1,25 @@
-PLACEHOLDER_WILL_FAIL
+name: Apply full banner once
+on:
+  workflow_dispatch:
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Assemble banner from parts
+        run: |
+          cat tools/banner/part_*.b64 | tr -d '\n' | base64 -d > docs/ipcam-banner.svg
+          wc -c docs/ipcam-banner.svg
+          head -c 80 docs/ipcam-banner.svg
+          echo
+      - name: Commit and cleanup
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/ipcam-banner.svg
+          git rm -f tools/banner/part_*.b64 || true
+          git rm -f .github/workflows/apply-banner.yml || true
+          git commit -m "Restore full animated banner SVG" || exit 0
+          git push
